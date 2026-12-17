@@ -4,6 +4,8 @@ import com.giffing.bucket4j.spring.boot.starter.context.ExecutePredicateDefiniti
 import com.giffing.bucket4j.spring.boot.starter.context.FilterMethod;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JBootProperties;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JConfiguration;
+import com.giffing.bucket4j.spring.boot.starter.core.cache.CacheManager;
+import com.giffing.bucket4j.spring.boot.starter.general.tests.AtomicCacheManagerAssertions;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
@@ -75,6 +77,14 @@ public class ServletUpdateFilterCacheTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private CacheManager<String, Bucket4JConfiguration> configCacheManager;
+
+    @Test
+    void atomicUpdateRetriesAgainstTheCurrentVersion() throws Exception {
+        AtomicCacheManagerAssertions.verify(configCacheManager, configCacheManager);
+    }
+
     @Test
     @Order(1)
     void invalidNonMatchingIdReplaceConfigTest() throws Exception {
@@ -82,6 +92,17 @@ public class ServletUpdateFilterCacheTest {
         updateFilterCache(NONEXISTENT_FILTER_ID, objectMapper.writeValueAsString(filter))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().string(containsString("The id in the path does not match the id in the request body.")));
+    }
+
+    @Test
+    @Order(1)
+    void incompleteConfigurationReturnsValidationErrors() throws Exception {
+        updateFilterCache(FILTER_ID, """
+                {"id":"filter1","filterMethod":null,"url":null,"rateLimits":null}
+                """)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Configuration validation failed"))
+                .andExpect(jsonPath("$.errors.length()").value(3));
     }
 
     @Test

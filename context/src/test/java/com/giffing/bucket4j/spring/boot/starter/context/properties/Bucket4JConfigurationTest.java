@@ -1,6 +1,11 @@
 package com.giffing.bucket4j.spring.boot.starter.context.properties;
 
 import tools.jackson.databind.ObjectMapper;
+import com.giffing.bucket4j.spring.boot.starter.context.ExecutePredicateDefinition;
+import com.giffing.bucket4j.spring.boot.starter.context.FilterMethod;
+import com.giffing.bucket4j.spring.boot.starter.context.RateLimitConditionMatchingStrategy;
+import com.giffing.bucket4j.spring.boot.starter.context.RefillSpeed;
+import io.github.bucket4j.TokensInheritanceStrategy;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
@@ -10,8 +15,12 @@ import org.junit.jupiter.api.Test;
 import tools.jackson.core.JacksonException;
 
 import java.util.Collections;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import org.springframework.http.HttpStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
@@ -89,5 +98,83 @@ class Bucket4JConfigurationTest {
         //validate that the isEqual fails when a nested object is invalid
         deserialized.getRateLimits().get(0).getBandwidths().get(0).setCapacity(1);
         assertThat(config).isNotEqualTo(deserialized);
+    }
+
+    @Test
+    void enumRoundTripTest() throws JacksonException {
+        config.setHttpStatusCode(HttpStatus.TOO_MANY_REQUESTS);
+
+        ObjectMapper mapper = new ObjectMapper();
+        String serialized = mapper.writeValueAsString(config);
+        Bucket4JConfiguration deserialized = mapper.readValue(serialized, Bucket4JConfiguration.class);
+
+        assertThat(deserialized.getHttpStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    @Test
+    void invalidEnumValueTest() {
+        ObjectMapper mapper = new ObjectMapper();
+
+        assertThatThrownBy(() -> mapper.readValue(
+                "{\"httpStatusCode\":\"NOT_A_REAL_HTTP_STATUS\"}",
+                Bucket4JConfiguration.class))
+                .isInstanceOf(JacksonException.class);
+    }
+
+    @Test
+    void enumValuesRoundTripAcrossAllAnnotatedProperties() {
+        ObjectMapper mapper = new ObjectMapper();
+        Bucket4JBootProperties properties = new Bucket4JBootProperties();
+        properties.setDefaultHttpStatusCode(HttpStatus.SERVICE_UNAVAILABLE);
+        FilterConfiguration<Object, Object> filter = new FilterConfiguration<>();
+        filter.setHttpStatusCode(HttpStatus.FORBIDDEN);
+        config.setHttpStatusCode(HttpStatus.TOO_MANY_REQUESTS);
+
+        assertThat(mapper.writeValueAsString(properties)).contains("\"defaultHttpStatusCode\":\"SERVICE_UNAVAILABLE\"");
+        assertThat(mapper.readValue(mapper.writeValueAsString(properties), Bucket4JBootProperties.class)
+                .getDefaultHttpStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(mapper.readValue(mapper.writeValueAsString(filter), FilterConfiguration.class)
+                .getHttpStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(mapper.readValue(mapper.writeValueAsString(config), Bucket4JConfiguration.class)
+                .getHttpStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    @Test
+    void annotatedEnumAcceptsNullAndRejectsNonStringValues() {
+        ObjectMapper mapper = new ObjectMapper();
+
+        assertThat(mapper.readValue("{\"httpStatusCode\":null}", Bucket4JConfiguration.class)
+                .getHttpStatusCode()).isNull();
+        assertThatThrownBy(() -> mapper.readValue("{\"httpStatusCode\":429}", Bucket4JConfiguration.class))
+                .isInstanceOf(JacksonException.class);
+    }
+
+    @Test
+    void nestedConfigurationRoundTripsWithPredicateAndEnumValues() {
+        ObjectMapper mapper = new ObjectMapper();
+        config.setFilterMethod(FilterMethod.WEBFLUX);
+        config.setStrategy(RateLimitConditionMatchingStrategy.FIRST);
+        config.setHttpStatusCode(HttpStatus.TOO_MANY_REQUESTS);
+        BandWidth bandwidth = BandWidth.builder().id("bw").capacity(20).time(10)
+                .unit(ChronoUnit.SECONDS).refillSpeed(RefillSpeed.INTERVAL).build();
+        RateLimit rateLimit = RateLimit.builder()
+                .executePredicates(List.of(new ExecutePredicateDefinition("HEADER=X-ROLE,ADMIN")))
+                .bandwidths(List.of(bandwidth))
+                .tokensInheritanceStrategy(TokensInheritanceStrategy.PROPORTIONALLY)
+                .build();
+        config.setRateLimits(List.of(rateLimit));
+
+        String json = mapper.writeValueAsString(config);
+        Bucket4JConfiguration deserialized = mapper.readValue(json, Bucket4JConfiguration.class);
+
+        assertThat(json).doesNotContain("bucket4JVersionNumber", "urlValid");
+        assertThat(deserialized.getFilterMethod()).isEqualTo(FilterMethod.WEBFLUX);
+        assertThat(deserialized.getHttpStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(deserialized.getRateLimits().get(0).getBandwidths()).containsExactly(bandwidth);
+        assertThat(deserialized.getRateLimits().get(0).getTokensInheritanceStrategy())
+                .isEqualTo(TokensInheritanceStrategy.PROPORTIONALLY);
+        assertThat(deserialized.getRateLimits().get(0).getExecutePredicates().get(0).getName()).isEqualTo("HEADER");
+        assertThat(deserialized.getRateLimits().get(0).getExecutePredicates().get(0).getArgs())
+                .containsEntry(ExecutePredicateDefinition.SIMPLE_CONFIG_KEY, "X-ROLE,ADMIN");
     }
 }

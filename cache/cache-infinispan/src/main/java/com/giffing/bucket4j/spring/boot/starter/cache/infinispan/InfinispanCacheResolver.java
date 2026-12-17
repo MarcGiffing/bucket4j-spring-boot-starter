@@ -7,8 +7,6 @@ import io.github.bucket4j.grid.infinispan.Bucket4jInfinispan;
 import org.infinispan.AdvancedCache;
 import org.infinispan.Cache;
 import org.infinispan.functional.FunctionalMap;
-import org.infinispan.functional.impl.FunctionalMapImpl;
-import org.infinispan.functional.impl.ReadWriteMapImpl;
 import org.infinispan.manager.CacheContainer;
 
 public class InfinispanCacheResolver extends AbstractCacheResolverTemplate<String> implements AsyncCacheResolver {
@@ -37,7 +35,6 @@ public class InfinispanCacheResolver extends AbstractCacheResolverTemplate<Strin
 
     private static FunctionalMap.ReadWriteMap<String, byte[]> toMap(Cache<String, byte[]> cache) {
         AdvancedCache<String, byte[]> advancedCache = cache.getAdvancedCache();
-        FunctionalMapImpl<String, byte[]> functionalMap = FunctionalMapImpl.create(advancedCache);
-        return ReadWriteMapImpl.create(functionalMap);
+        return FunctionalMap.create(advancedCache).toReadWriteMap();
     }
 }

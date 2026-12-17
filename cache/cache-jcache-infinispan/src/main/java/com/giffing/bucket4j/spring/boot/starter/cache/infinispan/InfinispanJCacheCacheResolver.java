@@ -6,8 +6,7 @@ import com.giffing.bucket4j.spring.boot.starter.core.cache.SyncCacheResolver;
 import io.github.bucket4j.distributed.proxy.AbstractProxyManager;
 import io.github.bucket4j.grid.infinispan.Bucket4jInfinispan;
 import org.infinispan.Cache;
-import org.infinispan.functional.impl.FunctionalMapImpl;
-import org.infinispan.functional.impl.ReadWriteMapImpl;
+import org.infinispan.functional.FunctionalMap;
 import org.infinispan.manager.CacheContainer;
 
 /**
@@ -44,7 +43,7 @@ public class InfinispanJCacheCacheResolver extends AbstractCacheResolverTemplate
         if (cache == null) {
             throw new JCacheNotFoundException(cacheName);
         }
-        FunctionalMapImpl<String, byte[]> functionalMap = FunctionalMapImpl.create(cache.getAdvancedCache());
-        return Bucket4jInfinispan.entryProcessorBasedBuilder(ReadWriteMapImpl.create(functionalMap)).build();
+        return Bucket4jInfinispan.entryProcessorBasedBuilder(
+                FunctionalMap.create(cache.getAdvancedCache()).toReadWriteMap()).build();
     }
 }

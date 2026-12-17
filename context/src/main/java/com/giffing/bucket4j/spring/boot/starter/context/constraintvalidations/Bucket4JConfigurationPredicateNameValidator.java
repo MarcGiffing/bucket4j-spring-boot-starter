@@ -40,9 +40,17 @@ public class Bucket4JConfigurationPredicateNameValidator implements ConstraintVa
 
     @Override
     public boolean isValid(Bucket4JConfiguration configuration, ConstraintValidatorContext context) {
+        if (configuration == null || configuration.getFilterMethod() == null || configuration.getRateLimits() == null) {
+            return true;
+        }
         Set<String> allExecutePredicateNames = configuration.getRateLimits().stream()
-                .flatMap(r -> Stream.concat(r.getExecutePredicates().stream(), r.getSkipPredicates().stream()))
+                .filter(Objects::nonNull)
+                .flatMap(r -> Stream.concat(
+                        r.getExecutePredicates() == null ? Stream.empty() : r.getExecutePredicates().stream(),
+                        r.getSkipPredicates() == null ? Stream.empty() : r.getSkipPredicates().stream()))
+                .filter(Objects::nonNull)
                 .map(ExecutePredicateDefinition::getName)
+                .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
         String errorMessage = validateExecutePredicates(configuration, allExecutePredicateNames);
@@ -56,8 +64,9 @@ public class Bucket4JConfigurationPredicateNameValidator implements ConstraintVa
     }
 
     private String validateExecutePredicates(Bucket4JConfiguration configuration, Set<String> allExecutePredicateNames) {
+        Map<String, ExecutePredicate<?>> predicates = filterPredicates.getOrDefault(configuration.getFilterMethod(), Map.of());
         List<String> invalidPredicates = allExecutePredicateNames.stream()
-                .filter(predicateName -> filterPredicates.get(configuration.getFilterMethod()).get(predicateName) == null)
+                .filter(predicateName -> !predicates.containsKey(predicateName))
                 .toList();
 
         return invalidPredicates.isEmpty() ? null : buildErrorMessage(invalidPredicates);

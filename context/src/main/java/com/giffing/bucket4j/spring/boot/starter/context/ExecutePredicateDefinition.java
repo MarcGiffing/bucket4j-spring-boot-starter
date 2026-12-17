@@ -1,9 +1,11 @@
 package com.giffing.bucket4j.spring.boot.starter.context;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonSetter;
 import jakarta.validation.ValidationException;
 import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
+import lombok.EqualsAndHashCode;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.validation.annotation.Validated;
@@ -11,10 +13,12 @@ import org.springframework.validation.annotation.Validated;
 import java.io.Serializable;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 
 @Validated
 @Getter
 @Setter
+@EqualsAndHashCode
 @Slf4j
 public class ExecutePredicateDefinition implements Serializable {
 
@@ -24,6 +28,13 @@ public class ExecutePredicateDefinition implements Serializable {
     private String name;
 
     private final Map<String, String> args = new LinkedHashMap<>();
+
+    @JsonSetter("args")
+    public void setArgs(Map<String, String> args) {
+        Map<String, String> copy = new LinkedHashMap<>(Objects.requireNonNull(args, "args"));
+        this.args.clear();
+        this.args.putAll(copy);
+    }
 
     /**
      * Private no arg constructor to enable deserializing serialized predicates with Jacksons ObjectMapper,

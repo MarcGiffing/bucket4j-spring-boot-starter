@@ -59,4 +59,10 @@ public class TestService {
         return "fallback-method-executed;param:" + myParamName;
     }
 
+    @RateLimiting(name = "post-override", cacheKey = "#user",
+            executeCondition = "#user != 'blocked'", skipCondition = "#user == 'ignored'")
+    public String withPostOverride(String user, String outcome) {
+        return outcome;
+    }
+
 }

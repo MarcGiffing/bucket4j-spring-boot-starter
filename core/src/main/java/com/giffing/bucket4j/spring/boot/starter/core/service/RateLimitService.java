@@ -76,7 +76,7 @@ public class RateLimitService {
             RateLimitCheck<R> rlc = (expressionParams, overridableRateLimit) -> {
 
                 var rlToUse = rl.copy();
-                rlToUse.consumeNotNullValues(overridableRateLimit);
+                rlToUse.applyOverride(overridableRateLimit);
 
                 var skipRateLimit = performSkipRateLimitCheck(rlToUse, executionPredicate, skipPredicate, expressionParams);
                 boolean isEstimation = rlToUse.getPostExecuteCondition() != null;
@@ -92,9 +92,10 @@ public class RateLimitService {
 
             if (rl.getPostExecuteCondition() != null) {
                 log.debug("PRL: {}", rl);
-                PostRateLimitCheck<R, P> postRlc = (request, response) -> {
-                    ExpressionParams<R> expressionParams = new ExpressionParams<>(request);
-                    var skipRateLimit = performPostSkipRateLimitCheck(rl,
+                PostRateLimitCheck<R, P> postRlc = (expressionParams, response, override) -> {
+                    var rlToUse = rl.copy();
+                    rlToUse.applyOverride(override);
+                    var skipRateLimit = performPostSkipRateLimitCheck(rlToUse,
                             executionPredicate,
                             skipPredicate,
                             expressionParams,
@@ -102,7 +103,7 @@ public class RateLimitService {
                     boolean isEstimation = false;
                     RateLimitResultWrapper rateLimitResultWrapper = null;
                     if (!skipRateLimit) {
-                        rateLimitResultWrapper = tryConsume(rateLimitConfig, expressionParams, rl, isEstimation, bucketConfiguration);
+                        rateLimitResultWrapper = tryConsume(rateLimitConfig, expressionParams, rlToUse, isEstimation, bucketConfiguration);
                     }
                     return rateLimitResultWrapper;
                 };
@@ -288,13 +289,18 @@ public class RateLimitService {
     protected <R> Predicate<R> createPredicate(ExecutePredicateDefinition pd, Map<String, ExecutePredicate<R>> executePredicates) {
         var predicate = executePredicates.getOrDefault(pd.getName(), null);
         log.debug("create-predicate;name:{};value:{}", pd.getName(), pd.getArgs());
+        if (predicate == null) {
+            throw new ExecutePredicateInstantiationException(pd.getName(), null);
+        }
         try {
             @SuppressWarnings("unchecked")
             ExecutePredicate<R> newPredicateInstance = predicate.getClass().getDeclaredConstructor().newInstance();
             return newPredicateInstance.init(pd.getArgs());
+        } catch (InvocationTargetException e) {
+            throw new ExecutePredicateInstantiationException(pd.getName(), predicate.getClass(), e.getCause());
         } catch (InstantiationException | IllegalAccessException | IllegalArgumentException
-                 | InvocationTargetException | NoSuchMethodException | SecurityException e) {
-            throw new ExecutePredicateInstantiationException(pd.getName(), predicate.getClass());
+                 | NoSuchMethodException | SecurityException e) {
+            throw new ExecutePredicateInstantiationException(pd.getName(), predicate.getClass(), e);
         }
     }
 

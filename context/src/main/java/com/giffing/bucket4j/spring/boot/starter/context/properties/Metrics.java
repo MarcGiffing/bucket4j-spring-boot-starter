@@ -1,6 +1,8 @@
 package com.giffing.bucket4j.spring.boot.starter.context.properties;
 
 import com.giffing.bucket4j.spring.boot.starter.context.metrics.MetricType;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -16,9 +18,11 @@ public class Metrics implements Serializable {
 
     private boolean enabled = true;
 
-    private List<MetricType> types = Arrays.asList(MetricType.values());
+    @NotNull
+    private List<@NotNull MetricType> types = Arrays.asList(MetricType.values());
 
-    private List<MetricTag> tags = new ArrayList<>();
+    @NotNull
+    private List<@NotNull @Valid MetricTag> tags = new ArrayList<>();
 
     public Metrics(List<MetricTag> metricTags) {
         Optional.ofNullable(metricTags).ifPresent(t -> t.forEach(tag -> {

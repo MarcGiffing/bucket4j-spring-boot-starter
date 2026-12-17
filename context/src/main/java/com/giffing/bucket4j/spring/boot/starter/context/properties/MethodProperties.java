@@ -1,6 +1,7 @@
 package com.giffing.bucket4j.spring.boot.starter.context.properties;
 
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimiting;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
@@ -26,6 +27,7 @@ public class MethodProperties {
      * The rate limit configuration
      */
     @NotNull
+    @Valid
     private RateLimit rateLimit;
 
 }

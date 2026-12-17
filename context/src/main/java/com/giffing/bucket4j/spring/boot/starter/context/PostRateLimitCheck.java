@@ -8,10 +8,15 @@ package com.giffing.bucket4j.spring.boot.starter.context;
 public interface PostRateLimitCheck<R, P> {
 
     /**
-     * @param request  the request information object
+     * @param params the request information and expression variables
      * @param response the response information object
+     * @param override optional request-specific expressions, matching the pre-check
      * @return null if no rate limit should be performed. (maybe skipped or shouldn't be executed).
      */
-    RateLimitResultWrapper rateLimit(R request, P response);
+    RateLimitResultWrapper rateLimit(ExpressionParams<R> params, P response, RateLimitOverride override);
+
+    default RateLimitResultWrapper rateLimit(R request, P response) {
+        return rateLimit(new ExpressionParams<>(request), response, null);
+    }
 
 }

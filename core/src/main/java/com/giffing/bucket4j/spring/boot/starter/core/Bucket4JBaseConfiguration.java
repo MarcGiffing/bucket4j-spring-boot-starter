@@ -90,13 +90,8 @@ public abstract class Bucket4JBaseConfiguration<R, P> implements CacheUpdateList
         //if caching is disabled or if the filter does not have an id, return the provided filter
         if (this.configCacheManager == null || filter.getId() == null) return filter;
 
-        Bucket4JConfiguration cachedFilter = this.configCacheManager.getValue(filter.getId());
-        if (cachedFilter != null && cachedFilter.getBucket4JVersionNumber() >= filter.getBucket4JVersionNumber()) {
-            return cachedFilter;
-        } else {
-            this.configCacheManager.setValue(filter.getId(), filter);
-        }
-        return filter;
+        return this.configCacheManager.updateIf(filter.getId(), filter,
+                cached -> cached == null || cached.getBucket4JVersionNumber() < filter.getBucket4JVersionNumber());
     }
 
     /**

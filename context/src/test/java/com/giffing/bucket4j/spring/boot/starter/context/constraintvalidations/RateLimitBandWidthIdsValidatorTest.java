@@ -104,6 +104,21 @@ class RateLimitBandWidthIdsValidatorTest {
         assertEquals(expectedError, contextCaptor.getValue());
     }
 
+    @Test
+    void nullRateLimitAndBandwidthCollectionAreHandledByOtherConstraints() {
+        assertTrue(validator.isValid(null, context));
+        RateLimit rateLimit = new RateLimit();
+        rateLimit.setBandwidths(null);
+        assertTrue(validator.isValid(rateLimit, context));
+    }
+
+    @Test
+    void nullEntriesDoNotHideDuplicateIds() {
+        RateLimit rateLimit = createRateLimit(TokensInheritanceStrategy.RESET, List.of("duplicate", "duplicate"));
+        rateLimit.getBandwidths().add(0, null);
+        assertFalse(validator.isValid(rateLimit, context));
+    }
+
     private RateLimit createRateLimit(TokensInheritanceStrategy inheritanceStrategy, List<String> bandwidthIds) {
         RateLimit rateLimit = new RateLimit();
         rateLimit.setTokensInheritanceStrategy(inheritanceStrategy);

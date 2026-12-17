@@ -13,6 +13,7 @@ import org.springframework.validation.annotation.Validated;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Holds all the relevant starter properties which can be configured with
@@ -47,7 +48,8 @@ public class Bucket4JBootProperties {
     /**
      * Configuration for the {@link RateLimiting} annotation on method level.
      */
-    private List<@Valid MethodProperties> methods = new ArrayList<>();
+    @NotNull
+    private List<@NotNull @Valid MethodProperties> methods = new ArrayList<>();
 
     private boolean filterConfigCachingEnabled = false;
 
@@ -58,30 +60,33 @@ public class Bucket4JBootProperties {
     private String filterConfigCacheName = "filterConfigCache";
 
 
-    private List<@Valid Bucket4JConfiguration> filters = new ArrayList<>();
+    @NotNull
+    private List<@NotNull @Valid Bucket4JConfiguration> filters = new ArrayList<>();
 
     @AssertTrue(message = "FilterConfiguration caching is enabled, but not all filters have an identifier configured")
     public boolean isValidFilterIds() {
-        return !filterConfigCachingEnabled || filters.stream().noneMatch(filter -> filter.getId() == null);
+        return !filterConfigCachingEnabled || filters == null
+                || filters.stream().filter(Objects::nonNull).noneMatch(filter -> filter.getId() == null);
     }
 
     /**
      * A list of default metric tags which should be applied to all filters
      */
-    private List<@Valid MetricTag> defaultMetricTags = new ArrayList<>();
+    @NotNull
+    private List<@NotNull @Valid MetricTag> defaultMetricTags = new ArrayList<>();
 
     /**
      * A list of default metric tags which should be applied to all methods.
      * Additional configuration is necessary as the evaluation context for resolving
      * tag expression is different from filters.
      */
-    private List<@Valid MetricTag> defaultMethodMetricTags = new ArrayList<>();
+    @NotNull
+    private List<@NotNull @Valid MetricTag> defaultMethodMetricTags = new ArrayList<>();
 
     @NotBlank
     private String defaultHttpContentType = "application/json";
 
     @NotNull
-    @Valid
     @EnumValue
     private HttpStatus defaultHttpStatusCode = HttpStatus.TOO_MANY_REQUESTS;
 

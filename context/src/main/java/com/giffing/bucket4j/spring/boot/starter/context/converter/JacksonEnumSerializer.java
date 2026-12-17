@@ -1,14 +1,12 @@
 package com.giffing.bucket4j.spring.boot.starter.context.converter;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.databind.JsonSerializer;
-import com.fasterxml.jackson.databind.SerializerProvider;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.databind.ValueSerializer;
+import tools.jackson.databind.SerializationContext;
 
-import java.io.IOException;
-
-public class JacksonEnumSerializer extends JsonSerializer<Enum<?>> {
+public class JacksonEnumSerializer extends ValueSerializer<Enum<?>> {
     @Override
-    public void serialize(Enum value, JsonGenerator gen, SerializerProvider serializers) throws IOException {
+    public void serialize(Enum<?> value, JsonGenerator gen, SerializationContext context) {
         gen.writeString(value.name());
     }
 }

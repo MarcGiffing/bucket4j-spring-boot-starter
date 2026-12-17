@@ -1,12 +1,14 @@
 package com.giffing.bucket4j.spring.boot.starter.cache.redisson;
 
 import com.giffing.bucket4j.spring.boot.starter.core.cache.CacheManager;
+import com.giffing.bucket4j.spring.boot.starter.core.cache.AtomicCacheUpdate;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.CacheUpdateEvent;
 import org.redisson.api.RMap;
 import org.redisson.api.RTopic;
 import org.redisson.api.RedissonClient;
 
 import java.io.Serializable;
+import java.util.function.Predicate;
 
 
 public class RedissonCacheManager<K extends Serializable, V> implements CacheManager<K, V> {
@@ -37,5 +39,18 @@ public class RedissonCacheManager<K extends Serializable, V> implements CacheMan
             CacheUpdateEvent<K, V> updateEvent = new CacheUpdateEvent<>(key, oldValue, value);
             this.pubSubTopic.publish(updateEvent);
         }
+    }
+
+    @Override
+    public V updateIf(K key, V newValue, Predicate<V> shouldUpdate) {
+        RMap<K, V> map = redisson.getMap(cacheName);
+        return AtomicCacheUpdate.update(newValue, shouldUpdate, () -> map.get(key), (oldValue, value) -> {
+            boolean updated = oldValue == null
+                    ? map.putIfAbsent(key, value) == null : map.replace(key, oldValue, value);
+            if (updated && oldValue != null) {
+                pubSubTopic.publish(new CacheUpdateEvent<>(key, oldValue, value));
+            }
+            return updated;
+        });
     }
 }

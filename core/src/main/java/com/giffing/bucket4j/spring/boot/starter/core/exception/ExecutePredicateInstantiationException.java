@@ -15,7 +15,14 @@ public class ExecutePredicateInstantiationException extends Bucket4jGeneralExcep
     private final Class<?> instantiationException;
 
     public ExecutePredicateInstantiationException(String executePredicateName, Class<?> instantiationException) {
-        super("Can't create a new instance for predicate '%s and class %s".formatted(executePredicateName, instantiationException.getName()));
+        this(executePredicateName, instantiationException, null);
+    }
+
+    public ExecutePredicateInstantiationException(String executePredicateName, Class<?> instantiationException, Throwable cause) {
+        super(instantiationException == null
+                ? "Unknown execute predicate '%s'".formatted(executePredicateName)
+                : "Can't create a new instance for predicate '%s' and class %s"
+                        .formatted(executePredicateName, instantiationException.getName()), cause);
         this.executePredicateName = executePredicateName;
         this.instantiationException = instantiationException;
     }

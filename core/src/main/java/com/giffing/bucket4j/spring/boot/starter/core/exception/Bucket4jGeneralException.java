@@ -22,4 +22,8 @@ public abstract class Bucket4jGeneralException extends RuntimeException {
         super(message);
     }
 
+    protected Bucket4jGeneralException(String message, Throwable cause) {
+        super(message, cause);
+    }
+
 }

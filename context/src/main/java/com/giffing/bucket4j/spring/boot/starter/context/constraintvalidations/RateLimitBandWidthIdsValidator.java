@@ -13,9 +13,15 @@ public class RateLimitBandWidthIdsValidator implements ConstraintValidator<Valid
 
     @Override
     public boolean isValid(RateLimit rateLimit, ConstraintValidatorContext context) {
+        if (rateLimit == null || rateLimit.getBandwidths() == null) {
+            return true;
+        }
         Set<String> idSet = new HashSet<>();
 
         for (BandWidth bandWidth : rateLimit.getBandwidths()) {
+            if (bandWidth == null) {
+                continue;
+            }
             String id = bandWidth.getId();
 
             if (id == null && rateLimit.getTokensInheritanceStrategy() == TokensInheritanceStrategy.RESET) {

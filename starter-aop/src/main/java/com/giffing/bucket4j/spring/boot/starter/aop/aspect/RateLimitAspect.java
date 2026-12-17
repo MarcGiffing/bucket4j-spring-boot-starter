@@ -4,7 +4,6 @@ import com.giffing.bucket4j.spring.boot.starter.context.*;
 import com.giffing.bucket4j.spring.boot.starter.context.metrics.MetricHandler;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JBootProperties;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.Metrics;
-import com.giffing.bucket4j.spring.boot.starter.context.properties.RateLimit;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.SyncCacheResolver;
 import com.giffing.bucket4j.spring.boot.starter.core.service.RateLimitService;
 import com.giffing.bucket4j.spring.boot.starter.core.utils.RateLimitAopUtils;
@@ -121,7 +120,7 @@ public class RateLimitAspect {
         if (consumedResult.allConsumed()) {
             // no rate limit - execute the surrounding method
             methodResult = joinPoint.proceed();
-            performPostRateLimit(rateLimitConfigResult, method, methodResult);
+            performPostRateLimit(rateLimitConfigResult, method, params, methodResult, annotationRateLimit);
         } else if (fallbackMethod != null) {
             return fallbackMethod.invoke(joinPoint.getTarget(), joinPoint.getArgs());
         } else {
@@ -137,16 +136,18 @@ public class RateLimitAspect {
     }
 
 
-    private static void performPostRateLimit(RateLimitService.RateLimitConfigresult<Method, Object> rateLimitConfigResult, Method method, Object methodResult) {
+    private static void performPostRateLimit(RateLimitService.RateLimitConfigresult<Method, Object> rateLimitConfigResult,
+                                             Method method, Map<String, Object> params, Object methodResult,
+                                             RateLimitOverride override) {
         for (var rlc : rateLimitConfigResult.getPostRateLimitChecks()) {
-            var result = rlc.rateLimit(method, methodResult);
+            var result = rlc.rateLimit(new ExpressionParams<>(method).addParams(params), methodResult, override);
             if (result != null) {
                 log.debug("post-rate-limit;remaining-tokens:{}", result.getRateLimitResult().getRemainingTokens());
             }
         }
     }
 
-    private static RateLimitConsumedResult performRateLimit(RateLimitService.RateLimitConfigresult<Method, Object> rateLimitConfigResult, Method method, Map<String, Object> params, RateLimit annotationRateLimit) {
+    private static RateLimitConsumedResult performRateLimit(RateLimitService.RateLimitConfigresult<Method, Object> rateLimitConfigResult, Method method, Map<String, Object> params, RateLimitOverride annotationRateLimit) {
         boolean allConsumed = true;
         Long remainingLimit = null;
         Long retryAfterNanoSeconds = null;
@@ -173,16 +174,12 @@ public class RateLimitAspect {
     private record RateLimitConsumedResult(boolean allConsumed, Long remainingLimit, Long retryAfterNanoSeconds) {
     }
 
-    /*
-     * Uses the configuration of the annotation to crate a main RateLimit which overrides
-     * the configuration from the property files.
-     */
-    private static RateLimit buildMainRateLimitConfiguration(RateLimiting rateLimitAnnotation) {
-        var annotationRateLimit = new RateLimit();
-        annotationRateLimit.setExecuteCondition(rateLimitAnnotation.executeCondition());
-        annotationRateLimit.setCacheKey(rateLimitAnnotation.cacheKey());
-        annotationRateLimit.setSkipCondition(rateLimitAnnotation.skipCondition());
-        return annotationRateLimit;
+    private static RateLimitOverride buildMainRateLimitConfiguration(RateLimiting rateLimitAnnotation) {
+        return RateLimitOverride.builder()
+                .executeCondition(rateLimitAnnotation.executeCondition())
+                .cacheKey(rateLimitAnnotation.cacheKey())
+                .skipCondition(rateLimitAnnotation.skipCondition())
+                .build();
     }
 
     private void assertValidCacheName(RateLimiting rateLimitAnnotation) {

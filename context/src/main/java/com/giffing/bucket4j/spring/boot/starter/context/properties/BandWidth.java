@@ -6,7 +6,11 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 import org.springframework.util.StringUtils;
 
 import java.io.Serializable;
@@ -17,6 +21,9 @@ import java.time.temporal.ChronoUnit;
  *
  */
 @Data
+@Builder(toBuilder = true)
+@NoArgsConstructor
+@AllArgsConstructor(access = AccessLevel.PACKAGE)
 public class BandWidth implements Serializable {
 
     private String id;
@@ -44,6 +51,15 @@ public class BandWidth implements Serializable {
     private Long initialCapacity;
 
     @NotNull
+    @Builder.Default
     private RefillSpeed refillSpeed = RefillSpeed.GREEDY;
 
+    public static class BandWidthBuilder {
+        public BandWidthBuilder id(String id) {
+            if (StringUtils.hasText(id)) {
+                this.id = id.trim();
+            }
+            return this;
+        }
+    }
 }

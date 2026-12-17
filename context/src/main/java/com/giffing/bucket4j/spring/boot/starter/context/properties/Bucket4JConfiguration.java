@@ -53,6 +53,9 @@ public class Bucket4JConfiguration implements Serializable {
     @AssertTrue(message = "Invalid filter URL regex pattern.")
     @JsonIgnore
     public boolean isUrlValid() {
+        if (url == null) {
+            return true;
+        }
         try {
             Pattern.compile(url);
             return !url.equals("/*");
@@ -68,7 +71,7 @@ public class Bucket4JConfiguration implements Serializable {
     private Integer filterOrder = Ordered.HIGHEST_PRECEDENCE + 10;
 
     @NotEmpty
-    private List<@Valid RateLimit> rateLimits = new ArrayList<>();
+    private List<@NotNull @Valid RateLimit> rateLimits = new ArrayList<>();
 
     /**
      * The HTTP Content-Type which should be returned
@@ -98,6 +101,7 @@ public class Bucket4JConfiguration implements Serializable {
 
     private Map<String, String> httpResponseHeaders = new HashMap<>();
 
+    @NotNull
     @Valid
     private Metrics metrics = new Metrics();
 
