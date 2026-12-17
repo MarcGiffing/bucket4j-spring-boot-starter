@@ -9,10 +9,11 @@ import com.giffing.bucket4j.spring.boot.starter.context.FilterMethod;
 import com.giffing.bucket4j.spring.boot.starter.context.metrics.MetricHandler;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JBootProperties;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JConfiguration;
-import com.giffing.bucket4j.spring.boot.starter.core.Bucket4JBaseConfiguration;
+import com.giffing.bucket4j.spring.boot.starter.core.FilterConfigurationSupport;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.AsyncCacheResolver;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.CacheManager;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.CacheUpdateEvent;
+import com.giffing.bucket4j.spring.boot.starter.core.cache.CacheUpdateListener;
 import com.giffing.bucket4j.spring.boot.starter.core.service.RateLimitService;
 import com.giffing.bucket4j.spring.boot.starter.webflux.WebfluxRateLimitFilter;
 import com.giffing.bucket4j.spring.boot.starter.webflux.WebfluxRateLimiterFilterFactory;
@@ -48,7 +49,9 @@ import java.util.stream.Collectors;
 @EnableConfigurationProperties({Bucket4JBootProperties.class})
 @Import(value = {ServiceConfiguration.class, WebfluxExecutePredicateConfiguration.class, Bucket4JAutoConfigurationWebfluxFilterBeans.class, SpringBootActuatorConfig.class})
 @Slf4j
-public class Bucket4JAutoConfigurationWebfluxFilter extends Bucket4JBaseConfiguration<ServerHttpRequest, ServerHttpResponse> {
+public class Bucket4JAutoConfigurationWebfluxFilter implements CacheUpdateListener<String, Bucket4JConfiguration> {
+
+    private final FilterConfigurationSupport<ServerHttpRequest, ServerHttpResponse> filterConfigurationSupport;
 
     private final Bucket4JBootProperties properties;
 
@@ -70,7 +73,7 @@ public class Bucket4JAutoConfigurationWebfluxFilter extends Bucket4JBaseConfigur
             RateLimitService rateLimitService,
             @Autowired(required = false) CacheManager<String, Bucket4JConfiguration> configCacheManager,
             WebfluxRateLimiterFilterFactory webfluxRateLimiterFilterFactory) {
-        super(rateLimitService, configCacheManager, metricHandlers, executePredicates
+        this.filterConfigurationSupport = new FilterConfigurationSupport<>(rateLimitService, configCacheManager, metricHandlers, executePredicates
                 .stream()
                 .collect(Collectors.toMap(ExecutePredicate::name, Function.identity())));
         this.properties = properties;
@@ -87,11 +90,11 @@ public class Bucket4JAutoConfigurationWebfluxFilter extends Bucket4JBaseConfigur
                 .getFilters()
                 .stream()
                 .filter(filter -> StringUtils.hasText(filter.getUrl()) && filter.getFilterMethod().equals(FilterMethod.WEBFLUX))
-                .map(filter -> properties.isFilterConfigCachingEnabled() ? getOrUpdateConfigurationFromCache(filter) : filter)
+                .map(filter -> properties.isFilterConfigCachingEnabled() ? filterConfigurationSupport.getOrUpdateConfigurationFromCache(filter) : filter)
                 .forEach(filter -> {
-                    setDefaults(properties, filter);
+                    filterConfigurationSupport.setDefaults(properties, filter);
                     filterCount.incrementAndGet();
-                    var filterConfig = buildFilterConfig(filter, cacheResolver.resolve(filter.getCacheName()));
+                    var filterConfig = filterConfigurationSupport.buildFilterConfig(filter, cacheResolver.resolve(filter.getCacheName()));
 
                     servletConfigurationHolder.addFilterConfiguration(filter);
 
@@ -114,7 +117,7 @@ public class Bucket4JAutoConfigurationWebfluxFilter extends Bucket4JBaseConfigur
         if (newConfig.getFilterMethod().equals(FilterMethod.WEBFLUX)) {
             try {
                 var filter = context.getBean(event.getKey(), WebfluxRateLimitFilter.class);
-                var newFilterConfig = buildFilterConfig(newConfig, cacheResolver.resolve(newConfig.getCacheName()));
+                var newFilterConfig = filterConfigurationSupport.buildFilterConfig(newConfig, cacheResolver.resolve(newConfig.getCacheName()));
                 filter.setFilterConfig(newFilterConfig);
             } catch (Exception exception) {
                 log.warn("Failed to update Webflux Filter configuration. {}", exception.getMessage());

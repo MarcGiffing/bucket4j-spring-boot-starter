@@ -7,23 +7,19 @@ import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JBootP
 import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JConfiguration;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.FilterConfiguration;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.CacheManager;
-import com.giffing.bucket4j.spring.boot.starter.core.cache.CacheUpdateListener;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.ProxyManagerWrapper;
 import com.giffing.bucket4j.spring.boot.starter.core.service.RateLimitService;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.util.StringUtils;
 
 import java.util.List;
 import java.util.Map;
 
 /**
- * Holds helper Methods which are reused by the
- * configuration classes
+ * Shared filter configuration operations for servlet and WebFlux.
  */
-@Slf4j
 @RequiredArgsConstructor
-public abstract class Bucket4JBaseConfiguration<R, P> implements CacheUpdateListener<String, Bucket4JConfiguration> {
+public class FilterConfigurationSupport<R, P> {
 
     private final RateLimitService rateLimitService;
 
@@ -86,7 +82,7 @@ public abstract class Bucket4JBaseConfiguration<R, P> implements CacheUpdateList
      * @param filter the Bucket4JConfiguration to find or update in the cache. The id of this filter should not be null.
      * @return returns the Bucket4JConfiguration with the highest version, either the cached or provided filter.
      */
-    protected Bucket4JConfiguration getOrUpdateConfigurationFromCache(Bucket4JConfiguration filter) {
+    public Bucket4JConfiguration getOrUpdateConfigurationFromCache(Bucket4JConfiguration filter) {
         //if caching is disabled or if the filter does not have an id, return the provided filter
         if (this.configCacheManager == null || filter.getId() == null) return filter;
 
@@ -100,7 +96,7 @@ public abstract class Bucket4JBaseConfiguration<R, P> implements CacheUpdateList
      * @param properties which contains the defaults
      * @param filter     where  the defaults should be set
      */
-    protected void setDefaults(Bucket4JBootProperties properties, Bucket4JConfiguration filter) {
+    public void setDefaults(Bucket4JBootProperties properties, Bucket4JConfiguration filter) {
         rateLimitService.addDefaultMetricTags(properties, filter);
         if (!StringUtils.hasLength(filter.getHttpResponseBody())) {
             filter.setHttpResponseBody(properties.getDefaultHttpResponseBody());

@@ -1,13 +1,17 @@
 package com.giffing.bucket4j.spring.boot.starter.core;
 
 import com.giffing.bucket4j.spring.boot.starter.context.ExecutePredicate;
+import com.giffing.bucket4j.spring.boot.starter.context.PostRateLimitCheck;
+import com.giffing.bucket4j.spring.boot.starter.context.RateLimitCheck;
 import com.giffing.bucket4j.spring.boot.starter.context.metrics.MetricHandler;
+import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JBootProperties;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JConfiguration;
-import com.giffing.bucket4j.spring.boot.starter.core.cache.CacheManager;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.AtomicCacheUpdate;
-import com.giffing.bucket4j.spring.boot.starter.core.cache.CacheUpdateEvent;
+import com.giffing.bucket4j.spring.boot.starter.core.cache.CacheManager;
+import com.giffing.bucket4j.spring.boot.starter.core.cache.ProxyManagerWrapper;
 import com.giffing.bucket4j.spring.boot.starter.core.service.RateLimitService;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 
 import java.util.List;
 import java.util.Map;
@@ -18,15 +22,59 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
-class Bucket4JBaseConfigurationTest {
+class FilterConfigurationSupportTest {
 
     @Test
-    void cachedHigherOrEqualVersionWins() {
+    void should_apply_defaults_without_overwriting_explicit_values() {
+        var service = mock(RateLimitService.class);
+        var support = new FilterConfigurationSupport<Object, Object>(service, null, List.of(), Map.of());
+        var properties = new Bucket4JBootProperties();
+        var filter = new Bucket4JConfiguration();
+        filter.setHttpContentType("text/plain");
+        filter.setHttpStatusCode(HttpStatus.FORBIDDEN);
+
+        support.setDefaults(properties, filter);
+
+        assertThat(filter.getHttpContentType()).isEqualTo("text/plain");
+        assertThat(filter.getHttpStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(filter.getHttpResponseBody()).isEqualTo(properties.getDefaultHttpResponseBody());
+        verify(service).addDefaultMetricTags(properties, filter);
+    }
+
+    @Test
+    void should_build_filter_configuration_with_generated_checks() {
+        var service = mock(RateLimitService.class);
+        var support = new FilterConfigurationSupport<Object, Object>(service, null, List.of(), Map.of());
+        var filter = new Bucket4JConfiguration();
+        filter.setUrl(" /api/.* ");
+        filter.setHttpContentType("text/plain");
+        filter.setHttpStatusCode(HttpStatus.FORBIDDEN);
+        RateLimitCheck<Object> check = (params, override) -> null;
+        PostRateLimitCheck<Object, Object> postCheck = (params, response, override) -> null;
+        when(service.<Object, Object>configureRateLimit(any())).thenReturn(
+                RateLimitService.RateLimitConfigresult.<Object, Object>builder()
+                        .rateLimitChecks(List.of(check))
+                        .postRateLimitChecks(List.of(postCheck))
+                        .build());
+
+        var result = support.buildFilterConfig(filter, mock(ProxyManagerWrapper.class));
+
+        assertThat(result.getUrl()).isEqualTo("/api/.*");
+        assertThat(result.getHttpContentType()).isEqualTo("text/plain");
+        assertThat(result.getHttpStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(result.getMetrics()).isSameAs(filter.getMetrics());
+        assertThat(result.getRateLimitChecks()).containsExactly(check);
+        assertThat(result.getPostRateLimitChecks()).containsExactly(postCheck);
+    }
+
+    @Test
+    void cached_higher_or_equal_version_wins() {
         Map<String, ExecutePredicate<Object>> predicates = Map.of();
         CacheManager<String, Bucket4JConfiguration> cache = new InMemoryCacheManager();
-        TestConfiguration configuration = new TestConfiguration(
+        var configuration = new FilterConfigurationSupport<Object, Object>(
                 mock(RateLimitService.class),
                 cache,
                 List.<MetricHandler>of(),
@@ -36,17 +84,17 @@ class Bucket4JBaseConfigurationTest {
         cache.setValue("filter", cached);
 
         Bucket4JConfiguration incomingLower = configurationWithVersions("filter", 1, 99);
-        assertThat(configuration.resolve(incomingLower)).isSameAs(cached);
+        assertThat(configuration.getOrUpdateConfigurationFromCache(incomingLower)).isSameAs(cached);
 
         Bucket4JConfiguration incomingEqual = configurationWithVersions("filter", 2, 5);
-        assertThat(configuration.resolve(incomingEqual)).isSameAs(cached);
+        assertThat(configuration.getOrUpdateConfigurationFromCache(incomingEqual)).isSameAs(cached);
     }
 
     @Test
-    void incomingHigherVersionOverridesCache() {
+    void incoming_higher_version_overrides_cache() {
         Map<String, ExecutePredicate<Object>> predicates = Map.of();
         CacheManager<String, Bucket4JConfiguration> cache = new InMemoryCacheManager();
-        TestConfiguration configuration = new TestConfiguration(
+        var configuration = new FilterConfigurationSupport<Object, Object>(
                 mock(RateLimitService.class),
                 cache,
                 List.<MetricHandler>of(),
@@ -57,12 +105,12 @@ class Bucket4JBaseConfigurationTest {
 
         Bucket4JConfiguration incomingHigher = configurationWithVersions("filter", 2, 6);
 
-        assertThat(configuration.resolve(incomingHigher)).isSameAs(incomingHigher);
+        assertThat(configuration.getOrUpdateConfigurationFromCache(incomingHigher)).isSameAs(incomingHigher);
         assertThat(cache.getValue("filter")).isSameAs(incomingHigher);
     }
 
     @Test
-    void concurrentUpdatesCannotOverwriteHigherVersion() throws Exception {
+    void concurrent_updates_cannot_overwrite_higher_version() throws Exception {
         var storage = new ConcurrentHashMap<String, Bucket4JConfiguration>();
         var bothRead = new CountDownLatch(2);
         var higherWritten = new CountDownLatch(1);
@@ -92,14 +140,14 @@ class Bucket4JBaseConfigurationTest {
                 });
             }
         };
-        var first = new TestConfiguration(mock(RateLimitService.class), cache, List.of(), Map.of());
-        var second = new TestConfiguration(mock(RateLimitService.class), cache, List.of(), Map.of());
+        var first = new FilterConfigurationSupport<Object, Object>(mock(RateLimitService.class), cache, List.of(), Map.of());
+        var second = new FilterConfigurationSupport<Object, Object>(mock(RateLimitService.class), cache, List.of(), Map.of());
         var lower = configurationWithVersions("filter", 1, 2);
         var higher = configurationWithVersions("filter", 1, 3);
         var executor = Executors.newFixedThreadPool(2);
         try {
-            var lowerResult = executor.submit(() -> first.resolve(lower));
-            var higherResult = executor.submit(() -> second.resolve(higher));
+            var lowerResult = executor.submit(() -> first.getOrUpdateConfigurationFromCache(lower));
+            var higherResult = executor.submit(() -> second.getOrUpdateConfigurationFromCache(higher));
             assertThat(lowerResult.get(10, TimeUnit.SECONDS)).isSameAs(higher);
             assertThat(higherResult.get(10, TimeUnit.SECONDS)).isSameAs(higher);
             assertThat(cache.getValue("filter")).isSameAs(higher);
@@ -109,14 +157,14 @@ class Bucket4JBaseConfigurationTest {
     }
 
     @Test
-    void noCacheOrIdReturnsOriginalConfiguration() {
-        var noCache = new TestConfiguration(mock(RateLimitService.class), null, List.of(), Map.of());
+    void no_cache_or_id_returns_original_configuration() {
+        var noCache = new FilterConfigurationSupport<Object, Object>(mock(RateLimitService.class), null, List.of(), Map.of());
         var cache = new InMemoryCacheManager();
-        var withCache = new TestConfiguration(mock(RateLimitService.class), cache, List.of(), Map.of());
+        var withCache = new FilterConfigurationSupport<Object, Object>(mock(RateLimitService.class), cache, List.of(), Map.of());
         var noId = configurationWithVersions(null, 1, 1);
         var withId = configurationWithVersions("filter", 1, 1);
-        assertThat(noCache.resolve(withId)).isSameAs(withId);
-        assertThat(withCache.resolve(noId)).isSameAs(noId);
+        assertThat(noCache.getOrUpdateConfigurationFromCache(withId)).isSameAs(withId);
+        assertThat(withCache.getOrUpdateConfigurationFromCache(noId)).isSameAs(noId);
     }
 
     private static void await(CountDownLatch latch) {
@@ -136,24 +184,6 @@ class Bucket4JBaseConfigurationTest {
         configuration.setMajorVersion(major);
         configuration.setMinorVersion(minor);
         return configuration;
-    }
-
-    private static class TestConfiguration extends Bucket4JBaseConfiguration<Object, Object> {
-        private TestConfiguration(
-                RateLimitService rateLimitService,
-                CacheManager<String, Bucket4JConfiguration> cacheManager,
-                List<MetricHandler> metricHandlers,
-                Map<String, ExecutePredicate<Object>> executePredicates) {
-            super(rateLimitService, cacheManager, metricHandlers, executePredicates);
-        }
-
-        private Bucket4JConfiguration resolve(Bucket4JConfiguration configuration) {
-            return getOrUpdateConfigurationFromCache(configuration);
-        }
-
-        @Override
-        public void onCacheUpdateEvent(CacheUpdateEvent<String, Bucket4JConfiguration> event) {
-        }
     }
 
     private static class InMemoryCacheManager implements CacheManager<String, Bucket4JConfiguration> {

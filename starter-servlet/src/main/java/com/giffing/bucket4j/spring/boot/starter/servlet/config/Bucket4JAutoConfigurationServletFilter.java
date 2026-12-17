@@ -9,8 +9,10 @@ import com.giffing.bucket4j.spring.boot.starter.context.FilterMethod;
 import com.giffing.bucket4j.spring.boot.starter.context.metrics.MetricHandler;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JBootProperties;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JConfiguration;
+import com.giffing.bucket4j.spring.boot.starter.core.FilterConfigurationSupport;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.CacheManager;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.CacheUpdateEvent;
+import com.giffing.bucket4j.spring.boot.starter.core.cache.CacheUpdateListener;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.SyncCacheResolver;
 import com.giffing.bucket4j.spring.boot.starter.core.service.RateLimitService;
 import com.giffing.bucket4j.spring.boot.starter.servlet.ServletRateLimitFilter;
@@ -27,7 +29,6 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.boot.web.server.servlet.ConfigurableServletWebServerFactory;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.util.StringUtils;
 
@@ -51,8 +52,10 @@ import java.util.stream.Collectors;
         SpringBootActuatorConfig.class
 })
 @Slf4j
-public class Bucket4JAutoConfigurationServletFilter extends com.giffing.bucket4j.spring.boot.starter.core.Bucket4JBaseConfiguration<HttpServletRequest, HttpServletResponse>
-        implements WebServerFactoryCustomizer<ConfigurableServletWebServerFactory> {
+public class Bucket4JAutoConfigurationServletFilter
+        implements WebServerFactoryCustomizer<ConfigurableServletWebServerFactory>, CacheUpdateListener<String, Bucket4JConfiguration> {
+
+    private final FilterConfigurationSupport<HttpServletRequest, HttpServletResponse> filterConfigurationSupport;
 
     private final Bucket4JBootProperties properties;
 
@@ -74,7 +77,7 @@ public class Bucket4JAutoConfigurationServletFilter extends com.giffing.bucket4j
             RateLimitService rateLimitService,
             @Autowired(required = false) CacheManager<String, Bucket4JConfiguration> configCacheManager,
             ServletRateLimiterFilterFactory servletRateLimiterFilterFactory) {
-        super(rateLimitService, configCacheManager, metricHandlers, executePredicates
+        this.filterConfigurationSupport = new FilterConfigurationSupport<>(rateLimitService, configCacheManager, metricHandlers, executePredicates
                 .stream()
                 .collect(Collectors.toMap(ExecutePredicate::name, Function.identity())));
         this.properties = properties;
@@ -91,11 +94,11 @@ public class Bucket4JAutoConfigurationServletFilter extends com.giffing.bucket4j
                 .getFilters()
                 .stream()
                 .filter(filter -> StringUtils.hasText(filter.getUrl()) && filter.getFilterMethod().equals(FilterMethod.SERVLET))
-                .map(filter -> properties.isFilterConfigCachingEnabled() ? getOrUpdateConfigurationFromCache(filter) : filter)
+                .map(filter -> properties.isFilterConfigCachingEnabled() ? filterConfigurationSupport.getOrUpdateConfigurationFromCache(filter) : filter)
                 .forEach(filter -> {
-                    setDefaults(properties, filter);
+                    filterConfigurationSupport.setDefaults(properties, filter);
                     filterCount.incrementAndGet();
-                    var filterConfig = buildFilterConfig(filter, cacheResolver.resolve(filter.getCacheName()));
+                    var filterConfig = filterConfigurationSupport.buildFilterConfig(filter, cacheResolver.resolve(filter.getCacheName()));
 
                     servletConfigurationHolder.addFilterConfiguration(filter);
 
@@ -117,7 +120,7 @@ public class Bucket4JAutoConfigurationServletFilter extends com.giffing.bucket4j
         if (newConfig.getFilterMethod().equals(FilterMethod.SERVLET)) {
             try {
                 var filter = context.getBean(event.getKey(), ServletRateLimitFilter.class);
-                var newFilterConfig = buildFilterConfig(newConfig, cacheResolver.resolve(newConfig.getCacheName()));
+                var newFilterConfig = filterConfigurationSupport.buildFilterConfig(newConfig, cacheResolver.resolve(newConfig.getCacheName()));
                 filter.setFilterConfig(newFilterConfig);
             } catch (Exception exception) {
                 log.warn("Failed to update Servlet Filter configuration. {}", exception.getMessage());
