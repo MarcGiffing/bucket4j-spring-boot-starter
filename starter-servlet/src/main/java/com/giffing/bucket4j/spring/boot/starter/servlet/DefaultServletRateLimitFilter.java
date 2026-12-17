@@ -42,7 +42,7 @@ public class DefaultServletRateLimitFilter extends OncePerRequestFilter implemen
         Long remainingLimit = null;
         for (var rl : filterConfig.getRateLimitChecks()) {
             var wrapper = rl.rateLimit(new ExpressionParams<>(request), null);
-            if (wrapper != null && wrapper.getRateLimitResult() != null) {
+            if (wrapper != null) {
                 var rateLimitResult = wrapper.getRateLimitResult();
                 if (rateLimitResult.isConsumed()) {
                     remainingLimit = RateLimitService.getRemainingLimit(remainingLimit, rateLimitResult);

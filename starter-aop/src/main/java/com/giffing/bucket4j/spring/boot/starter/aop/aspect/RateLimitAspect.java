@@ -153,7 +153,7 @@ public class RateLimitAspect {
         Long retryAfterNanoSeconds = null;
         for (RateLimitCheck<Method> rl : rateLimitConfigResult.getRateLimitChecks()) {
             var wrapper = rl.rateLimit(new ExpressionParams<>(method).addParams(params), annotationRateLimit);
-            if (wrapper != null && wrapper.getRateLimitResult() != null) {
+            if (wrapper != null) {
                 var rateLimitResult = wrapper.getRateLimitResult();
                 remainingLimit = RateLimitService.getRemainingLimit(remainingLimit, rateLimitResult);
                 retryAfterNanoSeconds = rateLimitResult.getNanosToWaitForRefill();

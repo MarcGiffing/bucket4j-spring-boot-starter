@@ -164,6 +164,80 @@ class WebfluxRateLimitFilterTest {
         assertEquals(HttpStatusCode.valueOf(401), statusCode.get());
     }
 
+    @Test
+    void should_fail_before_reactive_chain_when_result_is_synchronous() {
+        when(rateLimitCheck1.rateLimit(any(), any()))
+                .thenReturn(new RateLimitResultWrapper(createRateLimitResult(0L)));
+
+        var exception = assertThrows(IllegalStateException.class, () -> filter.filter(exchange, chain).block());
+        Assertions.assertTrue(exception.getMessage().contains("Expected an asynchronous"));
+        verify(chain, never()).filter(exchange);
+    }
+
+    @Test
+    void should_continue_request_when_check_is_skipped() {
+        filter.filter(exchange, chain).block();
+        verify(chain).filter(exchange);
+    }
+
+    @Test
+    void should_propagate_failed_async_check_without_running_chain() {
+        var failure = new IllegalStateException("cache failed");
+        when(rateLimitCheck1.rateLimit(any(), any()))
+                .thenReturn(new RateLimitResultWrapper(CompletableFuture.failedFuture(failure)));
+
+        assertEquals(failure, assertThrows(IllegalStateException.class, () -> filter.filter(exchange, chain).block()));
+        verify(chain, never()).filter(exchange);
+    }
+
+    @Test
+    void should_fail_after_reactive_chain_when_post_check_is_synchronous() {
+        rateLimitConfig(10L, rateLimitCheck1);
+        configuration.setHideHttpResponseHeaders(true);
+        var syncPostResult = new RateLimitResultWrapper(createRateLimitResult(0L));
+        when(postRateLimitCheck.rateLimit(any(), any())).thenReturn(syncPostResult);
+
+        var exception = assertThrows(IllegalStateException.class, () -> filter.filter(exchange, chain).block());
+        Assertions.assertTrue(exception.getMessage().contains("Expected an asynchronous"));
+
+        verify(chain).filter(exchange);
+        verify(postRateLimitCheck).rateLimit(any(), any());
+    }
+
+    @Test
+    void should_fail_before_reactive_chain_when_async_result_is_null() {
+        when(rateLimitCheck1.rateLimit(any(), any()))
+                .thenReturn(new RateLimitResultWrapper(CompletableFuture.completedFuture(null)));
+
+        var exception = assertThrows(IllegalStateException.class, () -> filter.filter(exchange, chain).block());
+        assertEquals("Asynchronous rate-limit result completed with null", exception.getMessage());
+        verify(chain, never()).filter(exchange);
+    }
+
+    @Test
+    void should_fail_after_reactive_chain_when_async_post_result_is_null() {
+        rateLimitConfig(10L, rateLimitCheck1);
+        configuration.setHideHttpResponseHeaders(true);
+        when(postRateLimitCheck.rateLimit(any(), any()))
+                .thenReturn(new RateLimitResultWrapper(CompletableFuture.completedFuture(null)));
+
+        var exception = assertThrows(IllegalStateException.class, () -> filter.filter(exchange, chain).block());
+        assertEquals("Asynchronous rate-limit result completed with null", exception.getMessage());
+        verify(chain).filter(exchange);
+    }
+
+    @Test
+    void should_propagate_failed_async_post_check_after_running_chain() {
+        rateLimitConfig(10L, rateLimitCheck1);
+        configuration.setHideHttpResponseHeaders(true);
+        var failure = new IllegalStateException("post cache failed");
+        when(postRateLimitCheck.rateLimit(any(), any()))
+                .thenReturn(new RateLimitResultWrapper(CompletableFuture.failedFuture(failure)));
+
+        assertEquals(failure, assertThrows(IllegalStateException.class, () -> filter.filter(exchange, chain).block()));
+        verify(chain).filter(exchange);
+    }
+
     private void rateLimitConfig(Long remainingTokens, RateLimitCheck<ServerHttpRequest> rateLimitCheck) {
         var consumptionHolder = mock(RateLimitResultWrapper.class);
         RateLimitResult rateLimitResult = createRateLimitResult(remainingTokens);

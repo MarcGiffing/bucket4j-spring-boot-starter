@@ -41,8 +41,8 @@ public class AbstractReactiveFilter {
         List<Mono<RateLimitResult>> asyncConsumptionProbes = new ArrayList<>();
         for (var rlc : filterConfig.getRateLimitChecks()) {
             var wrapper = rlc.rateLimit(new ExpressionParams<>(request), null);
-            if (wrapper != null && wrapper.getRateLimitResultCompletableFuture() != null) {
-                asyncConsumptionProbes.add(Mono.fromFuture(wrapper.getRateLimitResultCompletableFuture()));
+            if (wrapper != null) {
+                asyncConsumptionProbes.add(asyncResult(wrapper));
                 if (filterConfig.getStrategy() == RateLimitConditionMatchingStrategy.FIRST) {
                     break;
                 }
@@ -109,10 +109,13 @@ public class AbstractReactiveFilter {
                                 filterConfig.getPostRateLimitChecks().stream()
                                         .map(rlc -> rlc.rateLimit(exchange.getRequest(), response))
                                         .filter(Objects::nonNull)
-                                        .map(RateLimitResultWrapper::getRateLimitResultCompletableFuture)
-                                        .filter(Objects::nonNull)
-                                        .map(Mono::fromFuture)
+                                        .map(AbstractReactiveFilter::asyncResult)
                                         .toList()
                         )));
+    }
+
+    private static Mono<RateLimitResult> asyncResult(RateLimitResultWrapper wrapper) {
+        return Mono.fromFuture(wrapper.getRateLimitResultCompletableFuture())
+                .switchIfEmpty(Mono.error(new IllegalStateException("Asynchronous rate-limit result completed with null")));
     }
 }
