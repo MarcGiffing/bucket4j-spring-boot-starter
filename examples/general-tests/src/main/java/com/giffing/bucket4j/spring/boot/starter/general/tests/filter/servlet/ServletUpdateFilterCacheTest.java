@@ -23,6 +23,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 
 import static org.assertj.core.api.Assertions.fail;
 import static org.awaitility.Awaitility.await;
@@ -103,6 +104,22 @@ public class ServletUpdateFilterCacheTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Configuration validation failed"))
                 .andExpect(jsonPath("$.errors.length()").value(3));
+    }
+
+    @Test
+    @Order(1)
+    void should_reject_update_when_refill_rate_exceeds_bucket4j_limit() throws Exception {
+        var filter = getFilterConfigClone(FILTER_ID);
+        filter.setMinorVersion(filter.getMinorVersion() + 1);
+        var bandwidth = filter.getRateLimits().get(0).getBandwidths().get(0);
+        bandwidth.setTime(1);
+        bandwidth.setUnit(ChronoUnit.NANOS);
+        bandwidth.setRefillCapacity(2L);
+
+        updateFilterCache(filter)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Configuration validation failed"))
+                .andExpect(jsonPath("$.errors[0]").value("Refill rate must not exceed one token per nanosecond"));
     }
 
     @Test

@@ -18,10 +18,25 @@ import org.springframework.test.annotation.DirtiesContext;
 import java.util.Properties;
 import java.util.stream.Stream;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.*;
 
 
 public class RateLimitConfigurationStartupFailuresTest {
+
+    @Test
+    void should_reject_invalid_method_refill_rate_during_configuration_binding() {
+        var application = new SpringApplication(MyInternalApplication.class);
+        var properties = getValidBucket4jProperties();
+        properties.put("bucket4j.methods[0].rate-limit.bandwidths[0].time", "1");
+        properties.put("bucket4j.methods[0].rate-limit.bandwidths[0].unit", "nanos");
+        properties.put("bucket4j.methods[0].rate-limit.bandwidths[0].refill-capacity", "2");
+        application.setDefaultProperties(properties);
+
+        var exception = assertThrows(Exception.class, application::run);
+        assertThat(org.springframework.core.NestedExceptionUtils.getMostSpecificCause(exception))
+                .hasMessageContaining("Refill rate must not exceed one token per nanosecond");
+    }
 
     private static Stream<Arguments> invalidParameter() {
         return Stream.of(
