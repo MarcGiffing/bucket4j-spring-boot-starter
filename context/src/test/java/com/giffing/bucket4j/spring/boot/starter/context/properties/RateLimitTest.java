@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -86,6 +87,59 @@ class RateLimitTest {
         copy.getSkipPredicates().clear();
         assertThat(original.getExecutePredicates()).hasSize(1);
         assertThat(original.getSkipPredicates()).hasSize(1);
+    }
+
+    @Test
+    void copy_separates_execute_and_skip_predicate_names_from_original() {
+        RateLimit original = populatedRateLimit();
+        RateLimit copy = original.copy();
+
+        assertThat(copy.getExecutePredicates().get(0)).isEqualTo(original.getExecutePredicates().get(0))
+                .isNotSameAs(original.getExecutePredicates().get(0));
+        assertThat(copy.getSkipPredicates().get(0)).isEqualTo(original.getSkipPredicates().get(0))
+                .isNotSameAs(original.getSkipPredicates().get(0));
+        copy.getExecutePredicates().get(0).setName("COPY_EXECUTE");
+        copy.getSkipPredicates().get(0).setName("COPY_SKIP");
+
+        assertThat(original.getExecutePredicates().get(0).getName()).isEqualTo("HEADER");
+        assertThat(original.getSkipPredicates().get(0).getName()).isEqualTo("HEADER");
+    }
+
+    @Test
+    void copy_separates_execute_and_skip_predicate_arguments_from_original() {
+        RateLimit original = populatedRateLimit();
+        RateLimit copy = original.copy();
+
+        assertThat(copy.getExecutePredicates().get(0).getArgs())
+                .isEqualTo(original.getExecutePredicates().get(0).getArgs())
+                .isNotSameAs(original.getExecutePredicates().get(0).getArgs());
+        assertThat(copy.getSkipPredicates().get(0).getArgs())
+                .isEqualTo(original.getSkipPredicates().get(0).getArgs())
+                .isNotSameAs(original.getSkipPredicates().get(0).getArgs());
+        copy.getExecutePredicates().get(0).getArgs().put("header", "copy");
+        copy.getSkipPredicates().get(0).setArgs(Map.of("path", "/copy"));
+
+        assertThat(original.getExecutePredicates().get(0).getArgs())
+                .containsExactlyEntriesOf(Map.of(ExecutePredicateDefinition.SIMPLE_CONFIG_KEY, "base-execute"));
+        assertThat(original.getSkipPredicates().get(0).getArgs())
+                .containsExactlyEntriesOf(Map.of(ExecutePredicateDefinition.SIMPLE_CONFIG_KEY, "base-skip"));
+        original.getExecutePredicates().get(0).getArgs().put("original", "value");
+        assertThat(copy.getExecutePredicates().get(0).getArgs()).doesNotContainKey("original");
+    }
+
+    @Test
+    void copy_preserves_custom_predicate_names_and_ordered_arguments() {
+        var predicate = new ExecutePredicateDefinition("HEADER=initial");
+        predicate.setName("name=with=equals");
+        predicate.getArgs().clear();
+        predicate.getArgs().put("first", "one");
+        predicate.getArgs().put("second", "two");
+        var original = RateLimit.builder().executePredicates(List.of(predicate)).build();
+
+        var copiedPredicate = original.copy().getExecutePredicates().get(0);
+
+        assertThat(copiedPredicate).isEqualTo(predicate).isNotSameAs(predicate);
+        assertThat(copiedPredicate.getArgs().keySet()).containsExactly("first", "second");
     }
 
     @Test

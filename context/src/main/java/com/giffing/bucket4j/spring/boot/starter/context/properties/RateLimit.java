@@ -9,11 +9,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
-import lombok.AccessLevel;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
 
 import java.io.Serializable;
 import java.util.ArrayList;
@@ -81,8 +77,10 @@ public class RateLimit implements Serializable {
 
     public RateLimit copy() {
         return toBuilder()
-                .executePredicates(new ArrayList<>(executePredicates))
-                .skipPredicates(new ArrayList<>(skipPredicates))
+                .executePredicates(new ArrayList<>(executePredicates.stream()
+                        .map(ExecutePredicateDefinition::copy).toList()))
+                .skipPredicates(new ArrayList<>(skipPredicates.stream()
+                        .map(ExecutePredicateDefinition::copy).toList()))
                 .bandwidths(bandwidths.stream()
                         .map(bandWidth -> bandWidth.toBuilder().build())
                         .toList())

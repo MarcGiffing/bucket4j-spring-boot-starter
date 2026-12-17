@@ -4,8 +4,8 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import jakarta.validation.ValidationException;
 import jakarta.validation.constraints.NotNull;
-import lombok.Getter;
 import lombok.EqualsAndHashCode;
+import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.validation.annotation.Validated;
@@ -41,6 +41,13 @@ public class ExecutePredicateDefinition implements Serializable {
      * but still let Spring at initialization create the beans through the parameterized constructor.
      */
     private ExecutePredicateDefinition() {
+    }
+
+    public ExecutePredicateDefinition copy() {
+        var copy = new ExecutePredicateDefinition();
+        copy.name = name;
+        copy.args.putAll(args);
+        return copy;
     }
 
     @JsonCreator(mode = JsonCreator.Mode.DISABLED)
