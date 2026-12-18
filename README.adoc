@@ -9,10 +9,10 @@ image:{url-repo}/actions/workflows/pmd.yml/badge.svg[Build Status,link={url-repo
 
 Project version overview:
 
-The current development version uses Spring Boot 4.2.0 and Bucket4j 8.17.0.
+The current development version uses Spring Boot 4.2.0 and Bucket4j 8.23.0.
 
-* > 0.20.0 - Bucket4j 8.16.x - Spring Boot 4.0.0 - Restructure Maven Modules. See <<configuration>>
-* > 0.14.0 - Bucket4j 8.15.x - Spring Boot 4.0.0 - Spring Gateway Support dropped
+* 0.20 - Restructured Maven modules. See <<configuration>>.
+* 0.14.0 - Bucket4j 8.15.x - Spring Boot 4.0.x
 * > 0.13.0 - Bucket4j 8.14.x - Spring Boot 3.5.x - Bucket4j Deps have _jdk17 in the artifactId
 * > 0.12.9 - Bucket4j 8.10.x - Spring Boot 3.4.x
 * > 0.12.8 - Bucket4j 8.10.x - Spring Boot 3.3.x
@@ -74,11 +74,10 @@ Filters are customizable components designed to intercept incoming web requests,
 You can incorporate multiple filters for various URLs or opt to bypass rate limits entirely for authenticated users.
 When the limit is exceeded, the web request is aborted, and the client receives an HTTP Status 429 Too Many Requests error.
 
-This projects supports the following filters:
+The starter provides two HTTP filter modules:
 
-* https://docs.oracle.com/javaee%2F6%2Fapi%2F%2F/javax/servlet/Filter.html[Servlet Filter] (Default)
-* https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/server/WebFilter.html[Webflux Webfilter] (reactive)
-* https://docs.spring.io/spring-cloud-gateway/reference/spring-cloud-gateway/global-filters.html[Spring Cloud Gateway Global Filter] (reactive)
+* `starter-servlet`: Jakarta Servlet `Filter` (`filter-method=servlet`, the default)
+* `starter-webflux`: Spring WebFlux https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/server/WebFilter.html[WebFilter] (`filter-method=webflux`, reactive)
 
 [source,properties]
 ----
@@ -258,7 +257,7 @@ bucket4j.filters[0].id=filter1 # The id of the filter. This field is mandatory w
 bucket4j.filters[0].major-version=1 # [min = 1, max = 92 million] Major version number of the configuration.
 bucket4j.filters[0].minor-version=1 # [min = 1, max = 99 billion] Minor version number of the configuration. (intended for internal updates, for example based on CPU-usage, but can also be used for regular updates)
 bucket4j.filters[0].cache-name=buckets # the name of the cache key
-bucket4j.filters[0].filter-method=servlet # [servlet,webflux,gateway]
+bucket4j.filters[0].filter-method=servlet # [servlet,webflux]
 bucket4j.filters[0].filter-order= # Per default the lowest integer plus 10. Set it to a number higher then zero to execute it after e.g. Spring Security.
 bucket4j.filters[0].http-content-type=application/json
 bucket4j.filters[0].http-status-code=TOO_MANY_REQUESTS # Enum value of org.springframework.http.HttpStatus
@@ -431,20 +430,19 @@ dependencies and other instance state are not copied to the configured instances
 
 To differentiate incoming request (e.g. by IP address) you can provide an expression which is used as a key resolver for the underlying cache.
 
-Depending on the filter method [servlet, webflux, gateway] different SpEL root objects can be used in the expression so that you have a direct access to the method of these request objects:
+The filter method determines the SpEL root object for cache key expressions:
 
-* servlet: jakarta.servlet.http.HttpServletRequest (e.g. getRemoteAddr() or getRequestURI())
-* webflux: org.springframework.http.server.reactive.ServerHttpRequest
-* gateway: org.springframework.http.server.reactive.ServerHttpRequest
+* `servlet`: `jakarta.servlet.http.HttpServletRequest` (e.g. `getRemoteAddr()` or `getRequestURI()`)
+* `webflux`: `org.springframework.http.server.reactive.ServerHttpRequest` (e.g. `getRemoteAddress()`)
 
 The configured URL which is used for filtering is added to the cache-key to provide a unique cache-key for multiple URL.
 You can read more about it https://github.com/MarcGiffing/bucket4j-spring-boot-starter/issues/19[here].
 
-*Limiting based on IP-Address*:
+*Limiting by IP address (Servlet)*:
 
 [source]
 ----
-getRemoteAddress()
+getRemoteAddr()
 ----
 
 *Limiting based on Username - If not logged in use IP-Address*:
@@ -628,6 +626,7 @@ This section is meant to help you migrate your application to new version of thi
 ==== Spring Boot Starter Bucket4j 0.20
 
 * Introduces a restructured Maven module architecture that requires explicit definition of dependencies for different use cases.
+* The dedicated Spring Cloud Gateway `GlobalFilter` integration was removed. `starter-webflux` provides a WebFlux `WebFilter`, not a `GlobalFilter`.
 
 ==== Spring Boot Starter Bucket4j 0.14
 
@@ -765,8 +764,7 @@ bucket4j.cache-to-use=jcache #
 * {url-examples}/redis-jedis[Redis Jedis]
 * {url-examples}/redis-lettuce[Redis Lettuce]
 * {url-examples}/redis-redisson[Redis Redisson]
-* {url-examples}/webflux[Webflux (Async)]
-* {url-examples}/gateway[Spring Cloud Gateway (Async)]
+* {url-examples}/webflux[WebFlux (Async)]
 * {url-examples}/webflux-infinispan[Infinispan]
 
 [[property_configuration_examples]]
@@ -822,7 +820,7 @@ bucket4j:
           unit: minutes
 ----
 
-Configuration of multiple independently filters (servlet|gateway|webflux filters) with specific rate limit configurations.
+You can configure multiple independent Servlet or WebFlux filters. This example uses the default Servlet filter.
 
 [source,yml]
 ----
@@ -839,7 +837,7 @@ bucket4j:
   - cache-name: buckets
     url: /public*
     rate-limits:
-      - cache-key: getRemoteAddress() # IP based filter
+      - cache-key: getRemoteAddr() # IP based filter
         bandwidths: # maximum of 5 requests within 10 seconds
         - capacity: 5
           time: 10
