@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ExpressionServiceTest {
 
     @Test
-    void parseStringUsesRootObjectAndParameters() {
+    void parseString_usesRootObjectAndParameters() {
         var service = new ExpressionService(new SpelExpressionParser(), new DefaultListableBeanFactory());
         var params = new ExpressionParams<>("request").addParam("user", "alice");
 
@@ -19,7 +19,7 @@ class ExpressionServiceTest {
     }
 
     @Test
-    void parseBooleanEvaluatesExpressionUsingRootObjectAndParameters() {
+    void parseBoolean_evaluatesExpressionUsingRootObjectAndParameters() {
         var service = new ExpressionService(new SpelExpressionParser(), new DefaultListableBeanFactory());
         var params = new ExpressionParams<>("request").addParam("allowed", true);
 
@@ -28,7 +28,7 @@ class ExpressionServiceTest {
     }
 
     @Test
-    void parseStringResolvesBeansFromBeanFactory() {
+    void parseString_resolvesBeansFromBeanFactory() {
         var beanFactory = new DefaultListableBeanFactory();
         beanFactory.registerSingleton("prefix", "Hello ");
         var service = new ExpressionService(new SpelExpressionParser(), beanFactory);
