@@ -23,11 +23,12 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -94,20 +95,22 @@ class WebfluxRateLimitFilterTest {
     }
 
     @Test
-    void should_execute_all_checks_when_using_RateLimitConditionMatchingStrategy_All()  {
-
+    void should_wait_for_each_check_and_stop_at_the_first_denial_with_all() {
         configuration.setStrategy(RateLimitConditionMatchingStrategy.ALL);
 
-        rateLimitConfig(30L, rateLimitCheck1);
+        var pendingCheck = new CompletableFuture<RateLimitResult>();
+        when(rateLimitCheck1.rateLimit(any(), any())).thenReturn(new RateLimitResultWrapper(pendingCheck));
         rateLimitConfig(0L, rateLimitCheck2);
-        rateLimitConfig(0L, rateLimitCheck3);
 
-        Mono<Void> result = filter.filter(exchange, chain);
-        assertThrows(ReactiveRateLimitException.class, result::block);
-
+        var result = filter.filter(exchange, chain).toFuture();
         verify(rateLimitCheck1).rateLimit(any(), any());
+        verifyNoInteractions(rateLimitCheck2, rateLimitCheck3);
+
+        pendingCheck.complete(createRateLimitResult(30L));
+        var failure = assertThrows(ExecutionException.class, () -> result.get(5, TimeUnit.SECONDS));
+        assertInstanceOf(ReactiveRateLimitException.class, failure.getCause());
         verify(rateLimitCheck2).rateLimit(any(), any());
-        verify(rateLimitCheck3).rateLimit(any(), any());
+        verifyNoInteractions(rateLimitCheck3, chain);
     }
 
     @Test

@@ -265,7 +265,7 @@ bucket4j.filters[0].http-response-body={ "message": "Too many requests" } # the 
 bucket4j.filters[0].http-response-headers.<MY_CUSTOM_HEADER>=MY_CUSTOM_HEADER_VALUE # You can add any numbers of custom headers
 bucket4j.filters[0].hide-http-response-headers=true # Hides response headers like x-rate-limit-remaining or x-rate-limit-retry-after-seconds on rate limiting
 bucket4j.filters[0].url=.* # a regular expression
-bucket4j.filters[0].strategy=first # [first, all] if multiple rate limits configured the 'first' strategy stops the processing after the first matching
+bucket4j.filters[0].strategy=first # [first, all] controls which limits are checked before handling the request
 bucket4j.filters[0].rate-limits[0].cache-key=getRemoteAddr() # defines the cache key. It will be evaluated with the Spring Expression Language
 bucket4j.filters[0].rate-limits[0].num-tokens=1 # The number of tokens to consume
 bucket4j.filters[0].rate-limits[0].execute-condition=1==1 # an optional SpEl expression to decide to execute the rate limit or not
@@ -313,7 +313,8 @@ You can read more about the refill speed in the https://bucket4j.com/8.1.1/toc.h
 [[rate_limit_strategy]]
 ==== Rate Limit Strategy
 
-If multiple rate limits are defined the strategy defines how many of them should be executed.
+For Servlet and WebFlux, the strategy determines which limits are checked before handling the request.
+Rules are considered in configuration order. Skipped rules do not count as matches.
 
 [source,properties]
 ----
@@ -322,14 +323,13 @@ bucket4j.filters[0].strategy=first # [first, all]
 
 ===== first
 
-The *first* is the default strategy.
-This the default strategy which only executes one rate limit configuration.
-If a rate limit configuration is skipped due to the provided condition.
-It does not count as an executed rate limit.
+*first* (default) checks only the first matching rule. If that rule rejects the request, later rules are not tried.
 
 ===== all
 
-The *all* strategy executes all rate limit independently.
+*all* checks matching rules in order and stops at the first rejection. Later rules are not checked, and tokens already consumed by earlier rules are not refunded.
+
+If no rule matches, the filter lets the request through.
 
 [[skip_execution_predicates]]
 ==== Skip and Execution Predicates (experimental)
@@ -627,6 +627,7 @@ This section is meant to help you migrate your application to new version of thi
 
 * Introduces a restructured Maven module architecture that requires explicit definition of dependencies for different use cases.
 * The dedicated Spring Cloud Gateway `GlobalFilter` integration was removed. `starter-webflux` provides a WebFlux `WebFilter`, not a `GlobalFilter`.
+* WebFlux with `strategy=all` now stops at the first rejected pre-check, matching Servlet.
 
 ==== Spring Boot Starter Bucket4j 0.14
 

@@ -14,8 +14,6 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Objects;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -38,23 +36,18 @@ public class AbstractReactiveFilter {
         log.debug("reate-limit-check;method:{};uri:{}", exchange.getRequest().getMethod(), exchange.getRequest().getURI());
         var request = exchange.getRequest();
         var response = exchange.getResponse();
-        List<Mono<RateLimitResult>> asyncConsumptionProbes = new ArrayList<>();
-        for (var rlc : filterConfig.getRateLimitChecks()) {
-            var wrapper = rlc.rateLimit(new ExpressionParams<>(request), null);
-            if (wrapper != null) {
-                asyncConsumptionProbes.add(asyncResult(wrapper));
-                if (filterConfig.getStrategy() == RateLimitConditionMatchingStrategy.FIRST) {
-                    break;
-                }
-            }
-        }
-        if (asyncConsumptionProbes.isEmpty()) {
-            return chain.apply(exchange);
-        }
-        return Flux
-                .concat(asyncConsumptionProbes)
+        var firstMatchOnly = filterConfig.getStrategy() == RateLimitConditionMatchingStrategy.FIRST;
+        return Flux.fromIterable(filterConfig.getRateLimitChecks())
+                .concatMap(check -> {
+                    var wrapper = check.rateLimit(new ExpressionParams<>(request), null);
+                    return wrapper == null ? Mono.empty() : asyncResult(wrapper);
+                })
+                .takeUntil(result -> firstMatchOnly || !result.isConsumed())
                 .reduce(this::reduceConsumptionProbe)
-                .flatMap(rateLimitResult -> handleConsumptionProbe(exchange, chain, response, rateLimitResult));
+                .singleOptional()
+                .flatMap(result -> result
+                        .map(rateLimitResult -> handleConsumptionProbe(exchange, chain, response, rateLimitResult))
+                        .orElseGet(() -> chain.apply(exchange)));
     }
 
     protected RateLimitResult reduceConsumptionProbe(RateLimitResult x, RateLimitResult y) {
