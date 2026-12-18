@@ -218,6 +218,30 @@ public class ReactiveRateLimitTest {
                 .untilAsserted(() -> successfulWebRequest(url, newFilterCapacity - 1));
     }
 
+    @Test
+    @Order(3)
+    void should_apply_updated_skip_condition_and_cache_key() {
+        var filter = getFilterConfigClone("filter2");
+        filter.setMajorVersion(filter.getMajorVersion() + 1);
+        filter.getRateLimits().get(0).setSkipCondition("true");
+        updateFilterCache(filter).expectStatus().isOk();
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+                rest.get().uri("/world").exchange()
+                        .expectStatus().isOk()
+                        .expectHeader().doesNotExist("X-Rate-Limit-Remaining"));
+
+        filter.setMajorVersion(filter.getMajorVersion() + 1);
+        filter.getRateLimits().get(0).setSkipCondition("false");
+        filter.getRateLimits().get(0).setCacheKey("'spel-update-key'");
+        updateFilterCache(filter).expectStatus().isOk();
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+                rest.get().uri("/world").exchange()
+                        .expectStatus().isOk()
+                        .expectHeader().valueEquals("X-Rate-Limit-Remaining", "9"));
+    }
+
     private Bucket4JConfiguration getFilterConfigClone(String id) throws JacksonException {
         Bucket4JConfiguration config = properties.getFilters()
                 .stream()

@@ -219,6 +219,30 @@ public class ServletUpdateFilterCacheTest {
                 .untilAsserted(() -> successfulWebRequest(url, newFilterCapacity - 1, HttpStatus.OK));
     }
 
+    @Test
+    @Order(3)
+    void should_apply_updated_skip_condition_and_cache_key() throws Exception {
+        var filter = getFilterConfigClone("filter2");
+        filter.setMajorVersion(filter.getMajorVersion() + 1);
+        filter.getRateLimits().get(0).setSkipCondition("true");
+        updateFilterCache(filter).andExpect(status().isOk());
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+                mockMvc.perform(get("/world"))
+                        .andExpect(status().isOk())
+                        .andExpect(header().doesNotExist("X-Rate-Limit-Remaining")));
+
+        filter.setMajorVersion(filter.getMajorVersion() + 1);
+        filter.getRateLimits().get(0).setSkipCondition("false");
+        filter.getRateLimits().get(0).setCacheKey("'spel-update-key'");
+        updateFilterCache(filter).andExpect(status().isOk());
+
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+                mockMvc.perform(get("/world"))
+                        .andExpect(status().isOk())
+                        .andExpect(header().longValue("X-Rate-Limit-Remaining", 9)));
+    }
+
     private ResultActions updateFilterCache(Bucket4JConfiguration filter) throws Exception {
         return updateFilterCache(filter.getId(), objectMapper.writeValueAsString(filter));
     }
