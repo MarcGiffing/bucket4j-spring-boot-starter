@@ -30,11 +30,6 @@
             <artifactId>jedis</artifactId>
             <scope>provided</scope>
         </dependency>
-        <!-- TODO should not depend on micrometer -->
-        <dependency>
-            <groupId>io.micrometer</groupId>
-            <artifactId>micrometer-core</artifactId>
-        </dependency>
         <dependency>
             <groupId>tools.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>

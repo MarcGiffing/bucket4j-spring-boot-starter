@@ -1,7 +1,6 @@
 package com.giffing.bucket4j.spring.boot.starter.cache.jedis;
 
 import com.giffing.bucket4j.spring.boot.starter.core.cache.CacheUpdateEvent;
-import io.micrometer.core.instrument.util.NamedThreadFactory;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import redis.clients.jedis.JedisPubSub;
@@ -51,8 +50,12 @@ public class JedisCacheListener<K, V> extends JedisPubSub {
     public void subscribe() {
         Thread thread = new Thread(() -> {
             AtomicInteger reconnectBackoffTimeMillis = new AtomicInteger(1000);
-            // Using a NamedThreadFactory for creating a Daemon thread, so it will never block the jvm from closing.
-            ScheduledExecutorService executorService = Executors.newSingleThreadScheduledExecutor(new NamedThreadFactory("reset-reconnect-backoff-thread"));
+            // Use a daemon thread so it cannot prevent the JVM from shutting down.
+            ScheduledExecutorService executorService = Executors.newSingleThreadScheduledExecutor(task -> {
+                Thread resetThread = new Thread(task, "reset-reconnect-backoff-thread");
+                resetThread.setDaemon(true);
+                return resetThread;
+            });
             ScheduledFuture<?> resetTask = null;
 
             try {
