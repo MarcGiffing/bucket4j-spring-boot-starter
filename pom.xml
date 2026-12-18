@@ -65,7 +65,7 @@
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <java.version>17</java.version>
         <maven.compiler.proc>full</maven.compiler.proc>
-        <bucket4j.version>8.17.0</bucket4j.version>
+        <bucket4j.version>8.23.0</bucket4j.version>
     </properties>
     <dependencyManagement>
         <dependencies>

@@ -10,11 +10,6 @@
     </parent>
     <artifactId>example-webflux-infinispan</artifactId>
 
-    <properties>
-        <micrometer-registry-prometheus.version>1.17.1</micrometer-registry-prometheus.version>
-        <infinispan-spring-boot4-starter-embedded.version>16.1.0</infinispan-spring-boot4-starter-embedded.version>
-    </properties>
-
     <dependencies>
         <dependency>
             <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
@@ -23,7 +18,6 @@
         <dependency>
             <groupId>org.infinispan</groupId>
             <artifactId>infinispan-spring-boot4-starter-embedded</artifactId>
-            <version>${infinispan-spring-boot4-starter-embedded.version}</version>
         </dependency>
         <dependency>
             <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
@@ -57,7 +51,6 @@
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-registry-prometheus</artifactId>
-            <version>${micrometer-registry-prometheus.version}</version>
         </dependency>
         <dependency>
             <groupId>com.bucket4j</groupId>

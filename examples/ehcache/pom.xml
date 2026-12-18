@@ -13,7 +13,7 @@
     <properties>
         <maven.deploy.skip>true</maven.deploy.skip>
         <jaxb-core.version>4.0.6</jaxb-core.version>
-        <wiremock-standalone.version>3.13.2</wiremock-standalone.version>
+        <wiremock-standalone.version>3.13.3</wiremock-standalone.version>
     </properties>
 
     <dependencies>
