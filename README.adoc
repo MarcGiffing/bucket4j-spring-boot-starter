@@ -959,6 +959,8 @@ Supports both synchronous and asynchronous processing models with distributed ca
 
 Use for synchronous applications requiring Redis-based caching.
 
+Requires a `redis.clients.jedis.RedisClient` bean; `JedisPool` beans are no longer supported.
+
 [source,xml]
 ----
 <dependency>

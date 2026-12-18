@@ -4,8 +4,7 @@ package com.giffing.bucket4j.spring.boot.starter.cache.jedis;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.CacheManager;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.CacheUpdateEvent;
 import lombok.extern.slf4j.Slf4j;
-import redis.clients.jedis.Jedis;
-import redis.clients.jedis.JedisPool;
+import redis.clients.jedis.RedisClient;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -25,19 +24,19 @@ public class JedisCacheManager<K, V> implements CacheManager<K, V> {
             if current then redis.call('PUBLISH', ARGV[5], ARGV[6]) end
             return 1
             """;
-    private final JedisPool pool;
+    private final RedisClient client;
     private final String cacheName;
     private final Class<V> valueType;
     private final ObjectMapper objectMapper;
     private final String updateChannel;
 
     /**
-     * @param pool      The JedisPool to use for reading/writing data to the cache
+     * @param client    The Redis client to use for reading/writing data to the cache
      * @param cacheName The name of the cache.
      * @param valueType The type of the data. This is required for parsing and should always match the V of this class.
      */
-    public JedisCacheManager(JedisPool pool, String cacheName, Class<V> valueType) {
-        this.pool = pool;
+    public JedisCacheManager(RedisClient client, String cacheName, Class<V> valueType) {
+        this.client = client;
         this.cacheName = cacheName;
         this.valueType = valueType;
 
@@ -48,8 +47,8 @@ public class JedisCacheManager<K, V> implements CacheManager<K, V> {
 
     @Override
     public V getValue(K key) {
-        try (Jedis jedis = pool.getResource()) {
-            String serializedValue = jedis.hget(cacheName, objectMapper.writeValueAsString(key));
+        try {
+            String serializedValue = client.hget(cacheName, objectMapper.writeValueAsString(key));
             return serializedValue != null ? objectMapper.readValue(serializedValue, this.valueType) : null;
         } catch (JacksonException e) {
             log.warn("Exception occurred while retrieving key '{}' from cache '{}'. Message: {}", key, cacheName, e.getMessage());
@@ -59,17 +58,17 @@ public class JedisCacheManager<K, V> implements CacheManager<K, V> {
 
     @Override
     public void setValue(K key, V value) {
-        try (Jedis jedis = pool.getResource()) {
+        try {
             V oldValue = getValue(key);
 
             String serializedKey = objectMapper.writeValueAsString(key);
             String serializedValue = objectMapper.writeValueAsString(value);
-            jedis.hset(this.cacheName, serializedKey, serializedValue);
+            client.hset(this.cacheName, serializedKey, serializedValue);
 
             //publish an update event if the key already existed
             if (oldValue != null) {
                 CacheUpdateEvent<K, V> updateEvent = new CacheUpdateEvent<>(key, oldValue, value);
-                jedis.publish(this.updateChannel, objectMapper.writeValueAsString(updateEvent));
+                client.publish(this.updateChannel, objectMapper.writeValueAsString(updateEvent));
             }
         } catch (JacksonException e) {
             log.warn("Exception occurred while setting key '{}' in cache '{}'. Message: {}", key, cacheName, e.getMessage());
@@ -83,15 +82,14 @@ public class JedisCacheManager<K, V> implements CacheManager<K, V> {
         Objects.requireNonNull(shouldUpdate, "shouldUpdate");
         String serializedKey = objectMapper.writeValueAsString(key);
         String serializedValue = objectMapper.writeValueAsString(newValue);
-        try (Jedis jedis = pool.getResource()) {
         while (true) {
-            String raw = jedis.hget(cacheName, serializedKey);
+            String raw = client.hget(cacheName, serializedKey);
             V current = raw == null ? null : objectMapper.readValue(raw, valueType);
             if (!shouldUpdate.test(current)) {
                 return current;
             }
             String event = current == null ? "" : objectMapper.writeValueAsString(new CacheUpdateEvent<>(key, current, newValue));
-            Object result = jedis.eval(UPDATE_IF_UNCHANGED, List.of(cacheName),
+            Object result = client.eval(UPDATE_IF_UNCHANGED, List.of(cacheName),
                     List.of(serializedKey, raw == null ? "0" : "1", raw == null ? "" : raw,
                             serializedValue, updateChannel, event));
             if (Long.valueOf(1).equals(result)) {
@@ -100,7 +98,6 @@ public class JedisCacheManager<K, V> implements CacheManager<K, V> {
             if (!Long.valueOf(0).equals(result)) {
                 throw new IllegalStateException("Unexpected Redis update result: " + result);
             }
-        }
         }
     }
 }

@@ -6,8 +6,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
-import redis.clients.jedis.JedisPool;
-import redis.clients.jedis.JedisPoolConfig;
+import redis.clients.jedis.ConnectionPoolConfig;
+import redis.clients.jedis.RedisClient;
 
 import java.time.Duration;
 
@@ -15,13 +15,13 @@ import java.time.Duration;
 public class JedisConfiguration implements WebMvcConfigurer {
 
     @Bean
-    public JedisPool jedisPool(@Value("${spring.data.redis.port}") String port) {
-        final JedisPoolConfig poolConfig = buildPoolConfig();
-        return new JedisPool(poolConfig, "localhost", Integer.parseInt(port));
+    public RedisClient redisClient(@Value("${spring.data.redis.host:localhost}") String host,
+                                   @Value("${spring.data.redis.port}") int port) {
+        return RedisClient.builder().hostAndPort(host, port).poolConfig(buildPoolConfig()).build();
     }
 
-    private JedisPoolConfig buildPoolConfig() {
-        final JedisPoolConfig poolConfig = new JedisPoolConfig();
+    private ConnectionPoolConfig buildPoolConfig() {
+        final ConnectionPoolConfig poolConfig = new ConnectionPoolConfig();
         poolConfig.setMaxTotal(128);
         poolConfig.setMaxIdle(128);
         poolConfig.setMinIdle(16);

@@ -6,7 +6,7 @@ import com.giffing.bucket4j.spring.boot.starter.core.cache.SyncCacheResolver;
 import io.github.bucket4j.distributed.ExpirationAfterWriteStrategy;
 import io.github.bucket4j.distributed.proxy.AbstractProxyManager;
 import io.github.bucket4j.redis.jedis.Bucket4jJedis;
-import redis.clients.jedis.JedisPool;
+import redis.clients.jedis.RedisClient;
 
 import java.time.Duration;
 
@@ -18,10 +18,10 @@ import static java.nio.charset.StandardCharsets.UTF_8;
  */
 public class JedisCacheResolver extends AbstractCacheResolverTemplate<byte[]> implements SyncCacheResolver {
 
-    private final JedisPool pool;
+    private final RedisClient client;
 
-    public JedisCacheResolver(JedisPool pool) {
-        this.pool = pool;
+    public JedisCacheResolver(RedisClient client) {
+        this.client = client;
     }
 
     @Override
@@ -36,7 +36,7 @@ public class JedisCacheResolver extends AbstractCacheResolverTemplate<byte[]> im
 
     @Override
     public AbstractProxyManager<byte[]> getProxyManager(String cacheName) {
-        return Bucket4jJedis.casBasedBuilder(pool)
+        return Bucket4jJedis.casBasedBuilder(client)
                 .expirationAfterWrite(ExpirationAfterWriteStrategy.basedOnTimeForRefillingBucketUpToMax(Duration.ofSeconds(10)))
                 .build();
     }
