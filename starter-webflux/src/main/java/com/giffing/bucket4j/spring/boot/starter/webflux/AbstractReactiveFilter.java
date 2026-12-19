@@ -40,7 +40,7 @@ public class AbstractReactiveFilter {
         return Flux.fromIterable(filterConfig.getRateLimitChecks())
                 .concatMap(check -> {
                     var wrapper = check.rateLimit(new ExpressionParams<>(request), null);
-                    return wrapper == null ? Mono.empty() : asyncResult(wrapper);
+                    return wrapper == null ? Mono.empty() : asyncResult(wrapper).filter(result -> !result.isSkipped());
                 })
                 .takeUntil(result -> firstMatchOnly || !result.isConsumed())
                 .reduce(this::reduceConsumptionProbe)

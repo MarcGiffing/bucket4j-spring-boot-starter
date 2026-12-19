@@ -36,4 +36,18 @@ public class RateLimitResult {
      * The time in nanoseconds until the tokens are refilled to its maximum.
      */
     private final long nanosToWaitForReset;
+
+    /**
+     * True if the rate limit could not be applied (e.g. cache error with {@link CacheErrorStrategy#ALLOW}).
+     * A skipped result must be ignored like a skipped rate limit check.
+     */
+    private final boolean skipped;
+
+    public static RateLimitResult skippedResult() {
+        return RateLimitResult.builder().consumed(true).skipped(true).build();
+    }
+
+    public static RateLimitResult rejectedResult() {
+        return RateLimitResult.builder().consumed(false).build();
+    }
 }

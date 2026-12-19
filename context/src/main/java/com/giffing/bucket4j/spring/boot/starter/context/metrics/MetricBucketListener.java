@@ -60,4 +60,10 @@ public class MetricBucketListener implements BucketListener {
         }
     }
 
+    public void onCacheError() {
+        if (allowedTypes.contains(MetricType.CACHE_ERROR_COUNTER)) {
+            metricHandlers.forEach(metricHandler -> metricHandler.handle(MetricType.CACHE_ERROR_COUNTER, name, 1, tags));
+        }
+    }
+
 }

@@ -208,6 +208,18 @@ class WebfluxRateLimitFilterTest {
     }
 
     @Test
+    void should_continue_with_next_check_when_async_result_is_skipped() {
+        configuration.setStrategy(RateLimitConditionMatchingStrategy.FIRST);
+        when(rateLimitCheck1.rateLimit(any(), any()))
+                .thenReturn(new RateLimitResultWrapper(CompletableFuture.completedFuture(RateLimitResult.skippedResult())));
+        rateLimitConfig(0L, rateLimitCheck2);
+
+        assertThrows(ReactiveRateLimitException.class, () -> filter.filter(exchange, chain).block());
+        verify(rateLimitCheck2).rateLimit(any(), any());
+        verify(chain, never()).filter(exchange);
+    }
+
+    @Test
     void should_fail_before_reactive_chain_when_async_result_is_null() {
         when(rateLimitCheck1.rateLimit(any(), any()))
                 .thenReturn(new RateLimitResultWrapper(CompletableFuture.completedFuture(null)));

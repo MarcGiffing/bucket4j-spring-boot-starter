@@ -38,12 +38,16 @@ public abstract class AbstractCacheResolverTemplate<T> {
         return (key, numTokens, estimate, bucketConfiguration, metricsListener, version, replaceStrategy) -> {
 
             if (isAsync()) {
-                AsyncBucketProxy bucket = getAsyncBucketProxy(key, bucketConfiguration, metricsListener, version, replaceStrategy, proxyManager);
                 CompletableFuture<RateLimitResult> result;
-                if (estimate) {
-                    result = getAsyncEstimatedRateLimit(key, numTokens, estimate, bucket);
-                } else {
-                    result = getAsyncRateLimit(numTokens, bucket);
+                try {
+                    AsyncBucketProxy bucket = getAsyncBucketProxy(key, bucketConfiguration, metricsListener, version, replaceStrategy, proxyManager);
+                    if (estimate) {
+                        result = getAsyncEstimatedRateLimit(key, numTokens, estimate, bucket);
+                    } else {
+                        result = getAsyncRateLimit(numTokens, bucket);
+                    }
+                } catch (RuntimeException e) {
+                    result = CompletableFuture.failedFuture(e);
                 }
                 return new RateLimitResultWrapper(result);
             } else {

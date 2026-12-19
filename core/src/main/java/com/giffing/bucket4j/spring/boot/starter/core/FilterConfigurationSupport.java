@@ -1,5 +1,6 @@
 package com.giffing.bucket4j.spring.boot.starter.core;
 
+import com.giffing.bucket4j.spring.boot.starter.context.CacheErrorStrategy;
 import com.giffing.bucket4j.spring.boot.starter.context.ExecutePredicate;
 import com.giffing.bucket4j.spring.boot.starter.context.KeyFilter;
 import com.giffing.bucket4j.spring.boot.starter.context.metrics.MetricHandler;
@@ -14,6 +15,7 @@ import org.springframework.util.StringUtils;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Shared filter configuration operations for servlet and WebFlux.
@@ -32,6 +34,16 @@ public class FilterConfigurationSupport<R, P> {
     public FilterConfiguration<R, P> buildFilterConfig(
             Bucket4JConfiguration config,
             ProxyManagerWrapper proxyWrapper) {
+        return buildFilterConfig(config, proxyWrapper, CacheErrorStrategy.THROW);
+    }
+
+    /**
+     * @param defaultOnCacheError the global cache error strategy which is used if the filter doesn't override it
+     */
+    public FilterConfiguration<R, P> buildFilterConfig(
+            Bucket4JConfiguration config,
+            ProxyManagerWrapper proxyWrapper,
+            CacheErrorStrategy defaultOnCacheError) {
 
         var rateLimitConfig = RateLimitService.RateLimitConfig.<R>builder()
                 .rateLimits(config.getRateLimits())
@@ -45,6 +57,8 @@ public class FilterConfigurationSupport<R, P> {
                 })
                 .metrics(config.getMetrics())
                 .proxyWrapper(proxyWrapper)
+                .onCacheError(Objects.requireNonNullElse(config.getOnCacheError(),
+                        Objects.requireNonNullElse(defaultOnCacheError, CacheErrorStrategy.THROW)))
                 .build();
 
         var rateLimitConfigResult = rateLimitService.<R, P>configureRateLimit(rateLimitConfig);

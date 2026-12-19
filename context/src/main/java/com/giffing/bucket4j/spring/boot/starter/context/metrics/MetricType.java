@@ -26,5 +26,10 @@ public enum MetricType {
      * Count delayed tasks was submit to java.util.concurrent.ScheduledExecutorService
      * because of wait for tokens refill in result of interaction with SchedulingBucket
      */
-    DELAYED_COUNTER
+    DELAYED_COUNTER,
+
+    /**
+     * Count failed rate limit checks because the cache was not available or responded with an error.
+     */
+    CACHE_ERROR_COUNTER
 }

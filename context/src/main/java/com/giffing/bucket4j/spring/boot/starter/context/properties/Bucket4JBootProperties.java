@@ -1,5 +1,6 @@
 package com.giffing.bucket4j.spring.boot.starter.context.properties;
 
+import com.giffing.bucket4j.spring.boot.starter.context.CacheErrorStrategy;
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimiting;
 import com.giffing.bucket4j.spring.boot.starter.context.converter.EnumValue;
 import jakarta.validation.Valid;
@@ -52,6 +53,13 @@ public class Bucket4JBootProperties {
     @NotNull
     @Valid
     private ProxyManagerProperties proxy = new ProxyManagerProperties();
+
+    /**
+     * Defines the behaviour if the cache is not available or responds with an error (throw, allow, deny).
+     * Can be overridden per filter or method.
+     */
+    @NotNull
+    private CacheErrorStrategy onCacheError = CacheErrorStrategy.THROW;
 
     /**
      * Periodic removal of expired buckets for caches without automatic expiration (PostgreSQL).

@@ -22,6 +22,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletionException;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -50,6 +51,9 @@ public class RateLimitService {
         @NonNull
         private Metrics metrics;
         private long configVersion;
+        @NonNull
+        @Builder.Default
+        private CacheErrorStrategy onCacheError = CacheErrorStrategy.THROW;
     }
 
     @Builder
@@ -83,7 +87,7 @@ public class RateLimitService {
                 RateLimitResultWrapper rateLimitResultWrapper = null;
                 if (!skipRateLimit) {
 
-                    rateLimitResultWrapper = tryConsume(rateLimitConfig, expressionParams, rlToUse, isEstimation, bucketConfiguration);
+                    rateLimitResultWrapper = tryConsume(rateLimitConfig, expressionParams, rlToUse, isEstimation, bucketConfiguration, false);
                 }
                 return rateLimitResultWrapper;
             };
@@ -103,7 +107,7 @@ public class RateLimitService {
                     boolean isEstimation = false;
                     RateLimitResultWrapper rateLimitResultWrapper = null;
                     if (!skipRateLimit) {
-                        rateLimitResultWrapper = tryConsume(rateLimitConfig, expressionParams, rlToUse, isEstimation, bucketConfiguration);
+                        rateLimitResultWrapper = tryConsume(rateLimitConfig, expressionParams, rlToUse, isEstimation, bucketConfiguration, true);
                     }
                     return rateLimitResultWrapper;
                 };
@@ -115,7 +119,7 @@ public class RateLimitService {
         return new RateLimitConfigresult<>(rateLimitChecks, postRateLimitChecks);
     }
 
-    private <R> RateLimitResultWrapper tryConsume(RateLimitConfig<R> rateLimitConfig, ExpressionParams<R> expressionParams, RateLimit rlToUse, boolean isEstimation, BucketConfiguration bucketConfiguration) {
+    private <R> RateLimitResultWrapper tryConsume(RateLimitConfig<R> rateLimitConfig, ExpressionParams<R> expressionParams, RateLimit rlToUse, boolean isEstimation, BucketConfiguration bucketConfiguration, boolean postCheck) {
         RateLimitResultWrapper rateLimitResultWrapper;
         var metricHandlers = rateLimitConfig.getMetricHandlers();
         var cacheName = rateLimitConfig.getCacheName();
@@ -127,16 +131,68 @@ public class RateLimitService {
         var key = keyFunction.apply(rlToUse, expressionParams);
         var metricBucketListener = createMetricListener(cacheName, metrics, metricHandlers, expressionParams);
         log.debug("try-and-consume;key:{};tokens:{}", key, rlToUse.getNumTokens());
-        rateLimitResultWrapper = proxyWrapper.tryConsumeAndReturnRemaining(
-                key,
-                rlToUse.getNumTokens(),
-                isEstimation,
-                bucketConfiguration,
-                metricBucketListener,
-                configVersion,
-                rlToUse.getTokensInheritanceStrategy()
-        );
+        try {
+            rateLimitResultWrapper = proxyWrapper.tryConsumeAndReturnRemaining(
+                    key,
+                    rlToUse.getNumTokens(),
+                    isEstimation,
+                    bucketConfiguration,
+                    metricBucketListener,
+                    configVersion,
+                    rlToUse.getTokensInheritanceStrategy()
+            );
+        } catch (RuntimeException e) {
+            var fallback = handleCacheError(rateLimitConfig, metricBucketListener, postCheck, e);
+            return fallback.isSkipped() ? null : new RateLimitResultWrapper(fallback);
+        }
+
+        if (rateLimitResultWrapper != null && !rateLimitResultWrapper.isSynchronous()) {
+            var future = rateLimitResultWrapper.getRateLimitResultCompletableFuture();
+            if (rateLimitConfig.getOnCacheError() == CacheErrorStrategy.THROW) {
+                // only observes the error, the original future (and its exception) is returned unchanged
+                future.whenComplete((result, e) -> {
+                    if (e != null) {
+                        handleCacheError(rateLimitConfig, metricBucketListener, postCheck, e);
+                    }
+                });
+            } else {
+                rateLimitResultWrapper = new RateLimitResultWrapper(future.exceptionally(
+                        e -> handleCacheError(rateLimitConfig, metricBucketListener, postCheck, e)));
+            }
+        }
         return rateLimitResultWrapper;
+    }
+
+    /**
+     * Logs and counts the cache error and returns the fallback result of the configured {@link CacheErrorStrategy}.
+     * A post rate limit check can't reject the already executed request, therefore it's always skipped.
+     *
+     * @throws RuntimeException the original error if the strategy is {@link CacheErrorStrategy#THROW}
+     */
+    private <R> RateLimitResult handleCacheError(RateLimitConfig<R> rateLimitConfig, MetricBucketListener metricBucketListener, boolean postCheck, Throwable error) {
+        var cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
+        var strategy = rateLimitConfig.getOnCacheError();
+        log.warn("rate-limit-cache-error;cache:{};on-cache-error:{};post-check:{};error:{}",
+                rateLimitConfig.getCacheName(), strategy, postCheck, cause.toString());
+        log.debug("rate-limit-cache-error", cause);
+        try {
+            metricBucketListener.onCacheError();
+        } catch (RuntimeException metricError) {
+            log.warn("rate-limit-cache-error-metric-failed;error:{}", metricError.toString());
+        }
+        return switch (strategy) {
+            case THROW -> {
+                if (error instanceof RuntimeException runtimeException) {
+                    throw runtimeException;
+                }
+                if (error instanceof Error javaError) {
+                    throw javaError;
+                }
+                throw new CompletionException(error);
+            }
+            case ALLOW -> RateLimitResult.skippedResult();
+            case DENY -> postCheck ? RateLimitResult.skippedResult() : RateLimitResult.rejectedResult();
+        };
     }
 
 

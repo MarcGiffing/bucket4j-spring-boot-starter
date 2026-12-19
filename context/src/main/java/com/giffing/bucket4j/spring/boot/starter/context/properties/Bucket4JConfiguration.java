@@ -1,6 +1,7 @@
 package com.giffing.bucket4j.spring.boot.starter.context.properties;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.giffing.bucket4j.spring.boot.starter.context.CacheErrorStrategy;
 import com.giffing.bucket4j.spring.boot.starter.context.FilterMethod;
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimitConditionMatchingStrategy;
 import com.giffing.bucket4j.spring.boot.starter.context.constraintvalidations.ValidPredicateNames;
@@ -110,6 +111,11 @@ public class Bucket4JConfiguration implements Serializable {
      */
     @Valid
     private ProxyManagerProperties proxy;
+
+    /**
+     * Overrides the global cache error behaviour ({@code bucket4j.on-cache-error}) for this filter.
+     */
+    private CacheErrorStrategy onCacheError;
 
     /**
      * This identifier is used for saving and retrieving configurations in the cache.

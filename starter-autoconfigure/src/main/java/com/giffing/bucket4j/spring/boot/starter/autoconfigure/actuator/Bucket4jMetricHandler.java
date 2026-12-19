@@ -47,6 +47,10 @@ public class Bucket4jMetricHandler implements MetricHandler {
                 Metrics.counter(METRIC_COUNTER_PREFIX + "delayed", extendedTagsArray)
                         .increment(counterIncrement);
                 break;
+            case CACHE_ERROR_COUNTER:
+                Metrics.counter(METRIC_COUNTER_PREFIX + "cache_error", extendedTagsArray)
+                        .increment(counterIncrement);
+                break;
             default:
                 throw new IllegalStateException("Unsupported metric type: " + type);
         }

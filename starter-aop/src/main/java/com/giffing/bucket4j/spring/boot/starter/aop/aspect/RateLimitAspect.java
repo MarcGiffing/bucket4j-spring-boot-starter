@@ -19,10 +19,7 @@ import org.aspectj.lang.reflect.MethodSignature;
 import org.springframework.util.StringUtils;
 
 import java.lang.reflect.Method;
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 /**
  * Creates an Aspect around methods annotated with @{@link RateLimiting}. It prevents the execution of the method
@@ -60,6 +57,8 @@ public class RateLimitAspect {
                     })
                     .metrics(new Metrics(bucket4JBootProperties.getDefaultMethodMetricTags()))
                     .proxyWrapper(proxyManagerWrapper)
+                    .onCacheError(Objects.requireNonNullElse(methodProperty.getOnCacheError(),
+                            Objects.requireNonNullElse(bucket4JBootProperties.getOnCacheError(), CacheErrorStrategy.THROW)))
                     .build();
             var rateLimitConfigResult = rateLimitService.configureRateLimit(rateLimitConfig);
             rateLimitConfigResults.put(methodProperty.getName(), rateLimitConfigResult);

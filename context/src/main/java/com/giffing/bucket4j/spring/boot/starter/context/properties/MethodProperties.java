@@ -1,5 +1,6 @@
 package com.giffing.bucket4j.spring.boot.starter.context.properties;
 
+import com.giffing.bucket4j.spring.boot.starter.context.CacheErrorStrategy;
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimiting;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -35,5 +36,10 @@ public class MethodProperties {
      */
     @Valid
     private ProxyManagerProperties proxy;
+
+    /**
+     * Overrides the global cache error behaviour ({@code bucket4j.on-cache-error}) for this method configuration.
+     */
+    private CacheErrorStrategy onCacheError;
 
 }

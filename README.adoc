@@ -251,6 +251,9 @@ bucket4j.proxy.expiration.strategy=default # [default, refill-up-to-max, fixed-t
 bucket4j.proxy.expiration.duration=10s # required for refill-up-to-max and fixed-ttl
 bucket4j.proxy.request-timeout=2s # optional timeout for cache operations
 
+# Behaviour if the cache is not available or responds with an error (can be overridden per filter: bucket4j.filters[0].on-cache-error or method: bucket4j.methods[0].on-cache-error)
+bucket4j.on-cache-error=throw # [throw, allow, deny]
+
 # Optional removal of expired buckets for caches without automatic expiration (PostgreSQL)
 bucket4j.expired-entries-cleanup.enabled=false
 bucket4j.expired-entries-cleanup.cron=0 0 * * * *
@@ -263,6 +266,12 @@ bucket4j.expired-entries-cleanup.batch-size=1000
 With `default` each cache keeps its previous behaviour (Redis: 10 seconds after the bucket is fully refilled, other caches: no expiration).
 JCache and Ignite don't support an expiration strategy - configure the expiration in your caching provider instead.
 PostgreSQL requires the column `expires_at` and the `expired-entries-cleanup` to remove expired buckets.
+
+[[cache_errors]]
+==== Cache errors
+
+With `on-cache-error` you decide what happens if the rate limit can't be checked because the cache fails: `throw` propagates the exception (default), `allow` lets the request pass and `deny` rejects it like an exceeded rate limit.
+Combine it with `bucket4j.proxy.request-timeout` to avoid long waiting requests. Each error is logged and counted by the metric `CACHE_ERROR_COUNTER`.
 
 ==== Filter Bucket4j properties
 

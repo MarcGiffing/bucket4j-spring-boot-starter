@@ -1,10 +1,8 @@
 package com.giffing.bucket4j.spring.boot.starter.core.service;
 
-import com.giffing.bucket4j.spring.boot.starter.context.ExecutePredicate;
-import com.giffing.bucket4j.spring.boot.starter.context.ExecutePredicateDefinition;
-import com.giffing.bucket4j.spring.boot.starter.context.ExpressionParams;
-import com.giffing.bucket4j.spring.boot.starter.context.RateLimitOverride;
-import com.giffing.bucket4j.spring.boot.starter.context.RateLimitResultWrapper;
+import com.giffing.bucket4j.spring.boot.starter.context.*;
+import com.giffing.bucket4j.spring.boot.starter.context.metrics.MetricHandler;
+import com.giffing.bucket4j.spring.boot.starter.context.metrics.MetricType;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.BandWidth;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.Metrics;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.RateLimit;
@@ -18,19 +16,12 @@ import org.springframework.expression.spel.standard.SpelExpressionParser;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
 class RateLimitServiceTest {
 
@@ -164,6 +155,118 @@ class RateLimitServiceTest {
         verify(proxy).tryConsumeAndReturnRemaining(eq("request-key"), eq(base.getNumTokens()), eq(false),
                 any(), any(), eq(0L), eq(base.getTokensInheritanceStrategy()));
         verifyNoMoreInteractions(proxy);
+    }
+
+    @Test
+    void should_propagate_cache_error_and_count_metric_with_throw() {
+        var metricHandler = mock(MetricHandler.class);
+        var failure = new IllegalStateException("cache down");
+        var proxy = failingProxy(failure);
+        var check = cacheErrorCheck(proxy, CacheErrorStrategy.THROW, metricHandler, null);
+
+        assertThatThrownBy(() -> check.rateLimit(new ExpressionParams<>("request"), null)).isSameAs(failure);
+        verify(metricHandler).handle(eq(MetricType.CACHE_ERROR_COUNTER), eq("buckets"), eq(1L), any());
+    }
+
+    @Test
+    void should_skip_rate_limit_on_cache_error_with_allow() {
+        var check = cacheErrorCheck(failingProxy(new IllegalStateException("cache down")), CacheErrorStrategy.ALLOW, mock(MetricHandler.class), null);
+
+        assertThat(check.rateLimit(new ExpressionParams<>("request"), null)).isNull();
+    }
+
+    @Test
+    void should_reject_request_on_cache_error_with_deny() {
+        var check = cacheErrorCheck(failingProxy(new IllegalStateException("cache down")), CacheErrorStrategy.DENY, mock(MetricHandler.class), null);
+
+        var result = check.rateLimit(new ExpressionParams<>("request"), null);
+
+        assertThat(result.getRateLimitResult().isConsumed()).isFalse();
+        assertThat(result.getRateLimitResult().isSkipped()).isFalse();
+    }
+
+    @Test
+    void should_skip_post_check_on_cache_error_with_deny() {
+        var service = new RateLimitService(new ExpressionService(new SpelExpressionParser(), new DefaultListableBeanFactory()));
+        var config = cacheErrorConfig(failingProxy(new IllegalStateException("cache down")), CacheErrorStrategy.DENY,
+                mock(MetricHandler.class), "true");
+        var postCheck = service.<String, String>configureRateLimit(config).getPostRateLimitChecks().get(0);
+
+        assertThat(postCheck.rateLimit("request", "response")).isNull();
+    }
+
+    @Test
+    void should_return_skipped_async_result_on_cache_error_with_allow() {
+        var check = cacheErrorCheck(asyncFailingProxy(new IllegalStateException("cache down")), CacheErrorStrategy.ALLOW, mock(MetricHandler.class), null);
+
+        var result = check.rateLimit(new ExpressionParams<>("request"), null).getRateLimitResultCompletableFuture().join();
+
+        assertThat(result.isSkipped()).isTrue();
+    }
+
+    @Test
+    void should_return_rejected_async_result_on_cache_error_with_deny() {
+        var metricHandler = mock(MetricHandler.class);
+        var check = cacheErrorCheck(asyncFailingProxy(new IllegalStateException("cache down")), CacheErrorStrategy.DENY, metricHandler, null);
+
+        var result = check.rateLimit(new ExpressionParams<>("request"), null).getRateLimitResultCompletableFuture().join();
+
+        assertThat(result.isConsumed()).isFalse();
+        assertThat(result.isSkipped()).isFalse();
+        verify(metricHandler).handle(eq(MetricType.CACHE_ERROR_COUNTER), eq("buckets"), eq(1L), any());
+    }
+
+    @Test
+    void should_keep_failed_async_result_and_count_metric_with_throw() {
+        var metricHandler = mock(MetricHandler.class);
+        var failure = new IllegalStateException("cache down");
+        var check = cacheErrorCheck(asyncFailingProxy(failure), CacheErrorStrategy.THROW, metricHandler, null);
+
+        var future = check.rateLimit(new ExpressionParams<>("request"), null).getRateLimitResultCompletableFuture();
+
+        assertThat(future).isCompletedExceptionally();
+        assertThatThrownBy(future::join).hasCause(failure);
+        verify(metricHandler).handle(eq(MetricType.CACHE_ERROR_COUNTER), eq("buckets"), eq(1L), any());
+    }
+
+    private static ProxyManagerWrapper failingProxy(RuntimeException failure) {
+        ProxyManagerWrapper proxy = mock(ProxyManagerWrapper.class);
+        when(proxy.tryConsumeAndReturnRemaining(anyString(), anyInt(), anyBoolean(), any(), any(), anyLong(), any()))
+                .thenThrow(failure);
+        return proxy;
+    }
+
+    private static ProxyManagerWrapper asyncFailingProxy(RuntimeException failure) {
+        ProxyManagerWrapper proxy = mock(ProxyManagerWrapper.class);
+        when(proxy.tryConsumeAndReturnRemaining(anyString(), anyInt(), anyBoolean(), any(), any(), anyLong(), any()))
+                .thenReturn(new RateLimitResultWrapper(CompletableFuture.failedFuture(failure)));
+        return proxy;
+    }
+
+    private static RateLimitCheck<String> cacheErrorCheck(ProxyManagerWrapper proxy, CacheErrorStrategy strategy,
+                                                          MetricHandler metricHandler, String postExecuteCondition) {
+        var service = new RateLimitService(new ExpressionService(new SpelExpressionParser(), new DefaultListableBeanFactory()));
+        return service.<String, Object>configureRateLimit(cacheErrorConfig(proxy, strategy, metricHandler, postExecuteCondition))
+                .getRateLimitChecks().get(0);
+    }
+
+    private static RateLimitService.RateLimitConfig<String> cacheErrorConfig(ProxyManagerWrapper proxy, CacheErrorStrategy strategy,
+                                                                             MetricHandler metricHandler, String postExecuteCondition) {
+        var rateLimit = RateLimit.builder()
+                .cacheKey("'key'")
+                .postExecuteCondition(postExecuteCondition)
+                .bandwidths(List.of(BandWidth.builder().capacity(10).time(1).unit(ChronoUnit.MINUTES).build()))
+                .build();
+        return RateLimitService.RateLimitConfig.<String>builder()
+                .rateLimits(List.of(rateLimit))
+                .metricHandlers(List.of(metricHandler))
+                .executePredicates(Map.of())
+                .cacheName("buckets")
+                .proxyWrapper(proxy)
+                .keyFunction((rl, params) -> rl.getCacheKey())
+                .metrics(new Metrics())
+                .onCacheError(strategy)
+                .build();
     }
 
     @Test

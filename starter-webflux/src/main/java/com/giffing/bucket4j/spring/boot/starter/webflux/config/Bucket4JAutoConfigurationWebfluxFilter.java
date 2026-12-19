@@ -95,7 +95,7 @@ public class Bucket4JAutoConfigurationWebfluxFilter implements CacheUpdateListen
                 .forEach(filter -> {
                     filterConfigurationSupport.setDefaults(properties, filter);
                     filterCount.incrementAndGet();
-                    var filterConfig = filterConfigurationSupport.buildFilterConfig(filter, cacheResolver.resolve(filter.getCacheName(), ProxyManagerProperties.merge(properties.getProxy(), filter.getProxy())));
+                    var filterConfig = filterConfigurationSupport.buildFilterConfig(filter, cacheResolver.resolve(filter.getCacheName(), ProxyManagerProperties.merge(properties.getProxy(), filter.getProxy())), properties.getOnCacheError());
 
                     servletConfigurationHolder.addFilterConfiguration(filter);
 
@@ -118,7 +118,7 @@ public class Bucket4JAutoConfigurationWebfluxFilter implements CacheUpdateListen
         if (newConfig.getFilterMethod().equals(FilterMethod.WEBFLUX)) {
             try {
                 var filter = context.getBean(event.getKey(), WebfluxRateLimitFilter.class);
-                var newFilterConfig = filterConfigurationSupport.buildFilterConfig(newConfig, cacheResolver.resolve(newConfig.getCacheName(), ProxyManagerProperties.merge(properties.getProxy(), newConfig.getProxy())));
+                var newFilterConfig = filterConfigurationSupport.buildFilterConfig(newConfig, cacheResolver.resolve(newConfig.getCacheName(), ProxyManagerProperties.merge(properties.getProxy(), newConfig.getProxy())), properties.getOnCacheError());
                 filter.setFilterConfig(newFilterConfig);
             } catch (Exception exception) {
                 log.warn("Failed to update Webflux Filter configuration. {}", exception.getMessage());
