@@ -307,7 +307,10 @@ bucket4j.filters[0].rate-limits[0].bandwidths[0].refill-capacity= # default is c
 bucket4j.filters[0].rate-limits[0].bandwidths[0].time=1
 bucket4j.filters[0].rate-limits[0].bandwidths[0].unit=minutes
 bucket4j.filters[0].rate-limits[0].bandwidths[0].initial-capacity= # Optional initial tokens
-bucket4j.filters[0].rate-limits[0].bandwidths[0].refill-speed=greedy # [greedy,interval]
+bucket4j.filters[0].rate-limits[0].bandwidths[0].refill-speed=greedy # [greedy,interval,interval_aligned]
+bucket4j.filters[0].rate-limits[0].bandwidths[0].time-of-first-refill=00:00 # only interval_aligned, default 00:00
+bucket4j.filters[0].rate-limits[0].bandwidths[0].zone=UTC # only interval_aligned, default UTC
+bucket4j.filters[0].rate-limits[0].bandwidths[0].adaptive-initial-tokens=false # only interval_aligned
 bucket4j.filters[0].metrics.enabled=true
 bucket4j.filters[0].metrics.types=CONSUMED_COUNTER,REJECTED_COUNTER # (optional) if your not interested in the consumed counter you can specify only the rejected counter
 bucket4j.filters[0].metrics.tags[0].key=IP
@@ -323,16 +326,30 @@ bucket4j.filters[0].metrics.tags[2].expression=@securityService.username() != nu
 ==== Refill Speed
 
 The refill speed defines the period of the regeneration of consumed tokens.
-This starter supports two types of token regeneration.
+This starter supports three types of token regeneration.
 The refill speed can be set with the following property:
 
 [source,properties]
 ----
-bucket4j.filters[0].rate-limits[0].bandwidths[0].refill-speed=greedy # [greedy,interval]
+bucket4j.filters[0].rate-limits[0].bandwidths[0].refill-speed=greedy # [greedy,interval,interval_aligned]
 ----
 
 * *greedy*: This is the default refill speed and tries to add tokens as soon as possible.
 * *interval*: You can alternatively chose *interval* for the token regeneration which refills the token in a fixed interval.
+* *interval_aligned*: Refills the tokens in a fixed interval aligned to a wall-clock time, e.g. a daily quota which resets at midnight.
+
+[source,properties]
+----
+bucket4j.filters[0].rate-limits[0].bandwidths[0].refill-speed=interval_aligned
+bucket4j.filters[0].rate-limits[0].bandwidths[0].time=1
+bucket4j.filters[0].rate-limits[0].bandwidths[0].unit=days
+bucket4j.filters[0].rate-limits[0].bandwidths[0].time-of-first-refill=00:00
+bucket4j.filters[0].rate-limits[0].bandwidths[0].zone=Europe/Berlin
+bucket4j.filters[0].rate-limits[0].bandwidths[0].adaptive-initial-tokens=true # new buckets get only the tokens of the remaining period
+----
+
+The refill period is fixed, therefore daylight saving time changes shift the refill time of existing buckets by one hour.
+`adaptive-initial-tokens` can't be combined with `initial-capacity`.
 
 You can read more about the refill speed in the https://bucket4j.com/8.1.1/toc.html#refill[official documentation].
 

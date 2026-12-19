@@ -11,6 +11,8 @@ import lombok.*;
 import org.springframework.util.StringUtils;
 
 import java.io.Serializable;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 
 /**
@@ -51,6 +53,22 @@ public class BandWidth implements Serializable {
     @NotNull
     @Builder.Default
     private RefillSpeed refillSpeed = RefillSpeed.GREEDY;
+
+    /**
+     * Only for {@link RefillSpeed#INTERVAL_ALIGNED}: the time of day to which the refills are aligned (default 00:00).
+     */
+    private LocalTime timeOfFirstRefill;
+
+    /**
+     * Only for {@link RefillSpeed#INTERVAL_ALIGNED}: the time zone of {@link #timeOfFirstRefill} (default UTC).
+     */
+    private ZoneId zone;
+
+    /**
+     * Only for {@link RefillSpeed#INTERVAL_ALIGNED}: a new bucket gets only the proportional amount of tokens
+     * for the remaining time until the next refill. Can't be combined with {@link #initialCapacity}.
+     */
+    private boolean adaptiveInitialTokens;
 
     public static class BandWidthBuilder {
         public BandWidthBuilder id(String id) {

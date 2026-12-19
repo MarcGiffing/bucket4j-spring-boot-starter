@@ -13,6 +13,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 
 import static org.assertj.core.api.Assertions.*;
@@ -112,6 +115,34 @@ class BandWidthValidationTest {
                 .doesNotContain("");
     }
 
+    @Test
+    void should_accept_aligned_refill_options() {
+        var bandwidth = bandwidth(RefillSpeed.INTERVAL_ALIGNED, 1, ChronoUnit.DAYS, 100, null);
+        bandwidth.setTimeOfFirstRefill(LocalTime.MIDNIGHT);
+        bandwidth.setZone(ZoneId.of("Europe/Berlin"));
+        bandwidth.setAdaptiveInitialTokens(true);
+        assertThat(validator.validate(bandwidth)).isEmpty();
+    }
+
+    @Test
+    void should_reject_aligned_refill_options_without_aligned_refill_speed() {
+        var bandwidth = bandwidth(RefillSpeed.INTERVAL, 1, ChronoUnit.DAYS, 100, null);
+        bandwidth.setTimeOfFirstRefill(LocalTime.MIDNIGHT);
+        bandwidth.setZone(ZoneId.of("Europe/Berlin"));
+        bandwidth.setAdaptiveInitialTokens(true);
+        assertThat(validator.validate(bandwidth)).extracting(v -> v.getPropertyPath().toString())
+                .containsExactlyInAnyOrder("timeOfFirstRefill", "zone", "adaptiveInitialTokens");
+    }
+
+    @Test
+    void should_reject_initial_capacity_with_adaptive_initial_tokens() {
+        var bandwidth = bandwidth(RefillSpeed.INTERVAL_ALIGNED, 1, ChronoUnit.DAYS, 100, null);
+        bandwidth.setAdaptiveInitialTokens(true);
+        bandwidth.setInitialCapacity(10L);
+        assertThat(validator.validate(bandwidth)).extracting(v -> v.getPropertyPath().toString())
+                .containsExactly("initialCapacity");
+    }
+
     private static BandWidth bandwidth(RefillSpeed speed, long time, ChronoUnit unit, long capacity, Long refill) {
         return BandWidth.builder().refillSpeed(speed).time(time).unit(unit)
                 .capacity(capacity).refillCapacity(refill).build();
@@ -123,6 +154,7 @@ class BandWidthValidationTest {
         var builder = switch (bandwidth.getRefillSpeed()) {
             case GREEDY -> Bandwidth.builder().capacity(bandwidth.getCapacity()).refillGreedy(refill, period);
             case INTERVAL -> Bandwidth.builder().capacity(bandwidth.getCapacity()).refillIntervally(refill, period);
+            case INTERVAL_ALIGNED -> Bandwidth.builder().capacity(bandwidth.getCapacity()).refillIntervallyAligned(refill, period, Instant.now());
         };
         if (bandwidth.getInitialCapacity() != null) {
             builder.initialTokens(bandwidth.getInitialCapacity());

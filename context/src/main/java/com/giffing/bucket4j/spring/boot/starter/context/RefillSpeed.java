@@ -16,4 +16,11 @@ public enum RefillSpeed {
      */
     INTERVAL,
 
+    /**
+     * Regenerates tokens in an interval manner aligned to a fixed time of day (e.g. daily at 00:00).
+     * <p>
+     * The first refill is aligned to {@code timeOfFirstRefill} in {@code zone} of the bandwidth.
+     */
+    INTERVAL_ALIGNED,
+
 }

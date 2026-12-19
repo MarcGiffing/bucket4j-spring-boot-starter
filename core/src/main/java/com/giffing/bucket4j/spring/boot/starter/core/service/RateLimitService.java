@@ -11,20 +11,20 @@ import com.giffing.bucket4j.spring.boot.starter.core.exception.ExecutePredicateI
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.BucketConfiguration;
 import io.github.bucket4j.ConfigurationBuilder;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NonNull;
-import lombok.RequiredArgsConstructor;
+import lombok.*;
 import lombok.extern.slf4j.Slf4j;
 
 import java.lang.reflect.InvocationTargetException;
-import java.time.Duration;
+import java.time.*;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 @RequiredArgsConstructor
@@ -32,6 +32,12 @@ import java.util.stream.Collectors;
 public class RateLimitService {
 
     private final ExpressionService expressionService;
+
+    /**
+     * Clock to calculate the next aligned refill of {@link RefillSpeed#INTERVAL_ALIGNED} bandwidths.
+     */
+    @Setter(AccessLevel.PACKAGE)
+    private Clock clock = Clock.systemUTC();
 
     @Builder
     @Data
@@ -73,7 +79,7 @@ public class RateLimitService {
         List<PostRateLimitCheck<R, P>> postRateLimitChecks = new ArrayList<>();
         rateLimitConfig.getRateLimits().forEach(rl -> {
             log.debug("RL: {}", rl.toString());
-            var bucketConfiguration = prepareBucket4jConfigurationBuilder(rl).build();
+            var bucketConfiguration = createBucketConfigurationSupplier(rl);
             var executionPredicate = prepareExecutionPredicates(rl, executePredicates);
             var skipPredicate = prepareSkipPredicates(rl, executePredicates);
 
@@ -119,7 +125,7 @@ public class RateLimitService {
         return new RateLimitConfigresult<>(rateLimitChecks, postRateLimitChecks);
     }
 
-    private <R> RateLimitResultWrapper tryConsume(RateLimitConfig<R> rateLimitConfig, ExpressionParams<R> expressionParams, RateLimit rlToUse, boolean isEstimation, BucketConfiguration bucketConfiguration, boolean postCheck) {
+    private <R> RateLimitResultWrapper tryConsume(RateLimitConfig<R> rateLimitConfig, ExpressionParams<R> expressionParams, RateLimit rlToUse, boolean isEstimation, Supplier<BucketConfiguration> bucketConfigurationSupplier, boolean postCheck) {
         RateLimitResultWrapper rateLimitResultWrapper;
         var metricHandlers = rateLimitConfig.getMetricHandlers();
         var cacheName = rateLimitConfig.getCacheName();
@@ -127,6 +133,7 @@ public class RateLimitService {
         var keyFunction = rateLimitConfig.getKeyFunction();
         var proxyWrapper = rateLimitConfig.getProxyWrapper();
         var configVersion = rateLimitConfig.getConfigVersion();
+        var bucketConfiguration = bucketConfigurationSupplier.get();
 
         var key = keyFunction.apply(rlToUse, expressionParams);
         var metricBucketListener = createMetricListener(cacheName, metrics, metricHandlers, expressionParams);
@@ -161,6 +168,52 @@ public class RateLimitService {
             }
         }
         return rateLimitResultWrapper;
+    }
+
+    /**
+     * Creates the bucket configuration once. Bandwidths with {@link RefillSpeed#INTERVAL_ALIGNED} need the next
+     * refill time in the future (required by the adaptive initial tokens), therefore their configuration is
+     * recalculated as soon as the next refill time has passed.
+     */
+    private Supplier<BucketConfiguration> createBucketConfigurationSupplier(RateLimit rl) {
+        var initial = prepareBucket4jConfigurationBuilder(rl, clock.instant()).build();
+        if (rl.getBandwidths().stream().noneMatch(b -> b.getRefillSpeed() == RefillSpeed.INTERVAL_ALIGNED)) {
+            return () -> initial;
+        }
+        var cached = new AtomicReference<>(new AlignedBucketConfiguration(initial, nextRefill(initial)));
+        return () -> {
+            var current = cached.get();
+            var now = clock.instant();
+            if (now.toEpochMilli() >= current.validUntilMillis()) {
+                var configuration = prepareBucket4jConfigurationBuilder(rl, now).build();
+                current = new AlignedBucketConfiguration(configuration, nextRefill(configuration));
+                cached.set(current);
+            }
+            return current.configuration();
+        };
+    }
+
+    private record AlignedBucketConfiguration(BucketConfiguration configuration, long validUntilMillis) {
+    }
+
+    private static long nextRefill(BucketConfiguration configuration) {
+        return Arrays.stream(configuration.getBandwidths())
+                .filter(Bandwidth::isIntervallyAligned)
+                .mapToLong(Bandwidth::getTimeOfFirstRefillMillis)
+                .min()
+                .orElse(Long.MAX_VALUE);
+    }
+
+    /**
+     * Calculates the first refill after {@code now} on the grid which starts at {@code timeOfFirstRefill}
+     * (default 00:00) of the current day in {@code zone} (default UTC) and repeats every {@code refillPeriod}.
+     */
+    static Instant nextAlignedRefill(BandWidth bandWidth, Duration refillPeriod, Instant now) {
+        var zone = bandWidth.getZone() != null ? bandWidth.getZone() : ZoneOffset.UTC;
+        var timeOfFirstRefill = bandWidth.getTimeOfFirstRefill() != null ? bandWidth.getTimeOfFirstRefill() : LocalTime.MIDNIGHT;
+        var anchor = LocalDate.ofInstant(now, zone).atTime(timeOfFirstRefill).atZone(zone).toInstant();
+        long elapsedPeriods = Math.floorDiv(Duration.between(anchor, now).toNanos(), refillPeriod.toNanos());
+        return anchor.plus(refillPeriod.multipliedBy(elapsedPeriods + 1));
     }
 
     /**
@@ -270,7 +323,7 @@ public class RateLimitService {
     }
 
 
-    private ConfigurationBuilder prepareBucket4jConfigurationBuilder(RateLimit rl) {
+    private ConfigurationBuilder prepareBucket4jConfigurationBuilder(RateLimit rl, Instant now) {
         var configBuilder = BucketConfiguration.builder();
         for (BandWidth bandWidth : rl.getBandwidths()) {
             long capacity = bandWidth.getCapacity();
@@ -281,6 +334,14 @@ public class RateLimitService {
                         Bandwidth.builder().capacity(capacity).refillGreedy(refillCapacity, refillPeriod).id(bandWidth.getId());
                 case INTERVAL ->
                         Bandwidth.builder().capacity(capacity).refillIntervally(refillCapacity, refillPeriod).id(bandWidth.getId());
+                case INTERVAL_ALIGNED -> {
+                    var timeOfFirstRefill = nextAlignedRefill(bandWidth, refillPeriod, now);
+                    var refillStage = Bandwidth.builder().capacity(capacity);
+                    yield (bandWidth.isAdaptiveInitialTokens()
+                            ? refillStage.refillIntervallyAlignedWithAdaptiveInitialTokens(refillCapacity, refillPeriod, timeOfFirstRefill)
+                            : refillStage.refillIntervallyAligned(refillCapacity, refillPeriod, timeOfFirstRefill))
+                            .id(bandWidth.getId());
+                }
             };
 
             if (bandWidth.getInitialCapacity() != null) {

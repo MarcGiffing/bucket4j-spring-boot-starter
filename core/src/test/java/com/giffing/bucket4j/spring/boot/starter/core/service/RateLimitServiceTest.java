@@ -8,11 +8,14 @@ import com.giffing.bucket4j.spring.boot.starter.context.properties.Metrics;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.RateLimit;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.ProxyManagerWrapper;
 import com.giffing.bucket4j.spring.boot.starter.core.exception.ExecutePredicateInstantiationException;
+import io.github.bucket4j.BucketConfiguration;
 import io.github.bucket4j.TokensInheritanceStrategy;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
 
+import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
@@ -267,6 +270,65 @@ class RateLimitServiceTest {
                 .metrics(new Metrics())
                 .onCacheError(strategy)
                 .build();
+    }
+
+    @Test
+    void should_calculate_next_aligned_refill_in_zone() {
+        var bandWidth = BandWidth.builder().zone(ZoneId.of("Europe/Berlin")).build();
+
+        var next = RateLimitService.nextAlignedRefill(bandWidth, Duration.ofDays(1), Instant.parse("2024-06-15T10:00:00Z"));
+
+        assertThat(next).isEqualTo(Instant.parse("2024-06-15T22:00:00Z"));
+    }
+
+    @Test
+    void should_calculate_next_aligned_refill_with_time_of_first_refill() {
+        var hourly = BandWidth.builder().timeOfFirstRefill(LocalTime.of(0, 30)).build();
+        var daily = BandWidth.builder().timeOfFirstRefill(LocalTime.of(23, 0)).build();
+        var now = Instant.parse("2024-06-15T10:45:00Z");
+
+        assertThat(RateLimitService.nextAlignedRefill(hourly, Duration.ofHours(1), now)).isEqualTo(Instant.parse("2024-06-15T11:30:00Z"));
+        assertThat(RateLimitService.nextAlignedRefill(daily, Duration.ofDays(1), now)).isEqualTo(Instant.parse("2024-06-15T23:00:00Z"));
+        assertThat(RateLimitService.nextAlignedRefill(hourly, Duration.ofHours(1), Instant.parse("2024-06-15T11:30:00Z")))
+                .isEqualTo(Instant.parse("2024-06-15T12:30:00Z"));
+    }
+
+    @Test
+    void should_create_aligned_bandwidth_and_recalculate_after_refill() {
+        var service = new RateLimitService(new ExpressionService(new SpelExpressionParser(), new DefaultListableBeanFactory()));
+        service.setClock(Clock.fixed(Instant.parse("2024-06-15T10:00:00Z"), ZoneOffset.UTC));
+        var rateLimit = RateLimit.builder()
+                .cacheKey("'key'")
+                .bandwidths(List.of(BandWidth.builder().capacity(100).time(1).unit(ChronoUnit.DAYS)
+                        .refillSpeed(RefillSpeed.INTERVAL_ALIGNED).adaptiveInitialTokens(true).build()))
+                .build();
+        var proxy = mock(ProxyManagerWrapper.class);
+        var config = RateLimitService.RateLimitConfig.<String>builder()
+                .rateLimits(List.of(rateLimit))
+                .metricHandlers(List.of())
+                .executePredicates(Map.of())
+                .cacheName("buckets")
+                .proxyWrapper(proxy)
+                .keyFunction((rl, params) -> rl.getCacheKey())
+                .metrics(new Metrics())
+                .build();
+        var check = service.<String, Object>configureRateLimit(config).getRateLimitChecks().get(0);
+        var captor = ArgumentCaptor.forClass(BucketConfiguration.class);
+
+        check.rateLimit(new ExpressionParams<>("request"), null);
+        check.rateLimit(new ExpressionParams<>("request"), null);
+        service.setClock(Clock.fixed(Instant.parse("2024-06-16T00:00:00Z"), ZoneOffset.UTC));
+        check.rateLimit(new ExpressionParams<>("request"), null);
+
+        verify(proxy, times(3)).tryConsumeAndReturnRemaining(anyString(), anyInt(), anyBoolean(), captor.capture(), any(), anyLong(), any());
+        var configurations = captor.getAllValues();
+        var bandwidth = configurations.get(0).getBandwidths()[0];
+        assertThat(bandwidth.isIntervallyAligned()).isTrue();
+        assertThat(bandwidth.isUseAdaptiveInitialTokens()).isTrue();
+        assertThat(bandwidth.getTimeOfFirstRefillMillis()).isEqualTo(Instant.parse("2024-06-16T00:00:00Z").toEpochMilli());
+        assertThat(configurations.get(1)).isSameAs(configurations.get(0));
+        assertThat(configurations.get(2).getBandwidths()[0].getTimeOfFirstRefillMillis())
+                .isEqualTo(Instant.parse("2024-06-17T00:00:00Z").toEpochMilli());
     }
 
     @Test

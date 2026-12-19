@@ -1,5 +1,6 @@
 package com.giffing.bucket4j.spring.boot.starter.context.constraintvalidations;
 
+import com.giffing.bucket4j.spring.boot.starter.context.RefillSpeed;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.BandWidth;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
@@ -11,7 +12,40 @@ public class BandWidthRefillValidator implements ConstraintValidator<ValidBandWi
 
     @Override
     public boolean isValid(BandWidth bandwidth, ConstraintValidatorContext context) {
-        if (bandwidth == null || bandwidth.getUnit() == null || bandwidth.getTime() <= 0
+        if (bandwidth == null) {
+            return true;
+        }
+        boolean alignmentValid = isAlignmentValid(bandwidth, context);
+        return isRefillRateValid(bandwidth, context) && alignmentValid;
+    }
+
+    private boolean isAlignmentValid(BandWidth bandwidth, ConstraintValidatorContext context) {
+        boolean valid = true;
+        if (bandwidth.getRefillSpeed() != RefillSpeed.INTERVAL_ALIGNED) {
+            valid &= rejectIf(bandwidth.getTimeOfFirstRefill() != null, "timeOfFirstRefill",
+                    "timeOfFirstRefill requires refill-speed interval_aligned", context);
+            valid &= rejectIf(bandwidth.getZone() != null, "zone",
+                    "zone requires refill-speed interval_aligned", context);
+            valid &= rejectIf(bandwidth.isAdaptiveInitialTokens(), "adaptiveInitialTokens",
+                    "adaptiveInitialTokens requires refill-speed interval_aligned", context);
+        } else {
+            valid &= rejectIf(bandwidth.isAdaptiveInitialTokens() && bandwidth.getInitialCapacity() != null, "initialCapacity",
+                    "initialCapacity can't be combined with adaptiveInitialTokens", context);
+        }
+        return valid;
+    }
+
+    private static boolean rejectIf(boolean invalid, String property, String message, ConstraintValidatorContext context) {
+        if (invalid) {
+            context.disableDefaultConstraintViolation();
+            context.buildConstraintViolationWithTemplate(message)
+                    .addPropertyNode(property).addConstraintViolation();
+        }
+        return !invalid;
+    }
+
+    private boolean isRefillRateValid(BandWidth bandwidth, ConstraintValidatorContext context) {
+        if (bandwidth.getUnit() == null || bandwidth.getTime() <= 0
                 || (bandwidth.getUnit() != ChronoUnit.DAYS && bandwidth.getUnit().isDurationEstimated())) {
             return true;
         }
