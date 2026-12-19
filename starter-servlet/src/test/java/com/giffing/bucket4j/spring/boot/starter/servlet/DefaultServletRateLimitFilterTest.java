@@ -1,9 +1,6 @@
 package com.giffing.bucket4j.spring.boot.starter.servlet;
 
-import com.giffing.bucket4j.spring.boot.starter.context.RateLimitCheck;
-import com.giffing.bucket4j.spring.boot.starter.context.RateLimitConditionMatchingStrategy;
-import com.giffing.bucket4j.spring.boot.starter.context.RateLimitResult;
-import com.giffing.bucket4j.spring.boot.starter.context.RateLimitResultWrapper;
+import com.giffing.bucket4j.spring.boot.starter.context.*;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.FilterConfiguration;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -15,12 +12,16 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Duration;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup;
 
 @ExtendWith(MockitoExtension.class)
@@ -38,8 +39,8 @@ class DefaultServletRateLimitFilterTest {
 
     @BeforeEach
     void setup() {
-        when(rateLimitResult.isConsumed()).thenReturn(true);
-        when(rateLimitResultWrapper.getRateLimitResult()).thenReturn(rateLimitResult);
+        lenient().when(rateLimitResult.isConsumed()).thenReturn(true);
+        lenient().when(rateLimitResultWrapper.getRateLimitResult()).thenReturn(rateLimitResult);
 
         configuration = new FilterConfiguration<>();
         configuration.setRateLimitChecks(Arrays.asList(rateLimitCheck1, rateLimitCheck2, rateLimitCheck3));
@@ -98,6 +99,61 @@ class DefaultServletRateLimitFilterTest {
         verify(rateLimitCheck1, times(1)).rateLimit(any(), any());
         verify(rateLimitCheck2, times(0)).rateLimit(any(), any());
         verify(rateLimitCheck3, times(0)).rateLimit(any(), any());
+    }
+    @Test
+    void should_set_rate_limit_headers_of_configured_style() throws Exception {
+        configuration.setHeaderStyle(RateLimitHeaderStyle.BOTH);
+        var result = RateLimitResult.builder()
+                .consumed(true)
+                .remainingTokens(3)
+                .policies(List.of(new RateLimitPolicy("default", 5, Duration.ofMinutes(1))))
+                .build();
+        when(rateLimitCheck1.rateLimit(any(), any())).thenReturn(new RateLimitResultWrapper(result));
+
+        standaloneSetup(new TestController())
+                .addFilters(filter).build()
+                .perform(get("/test"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Rate-Limit-Remaining", "3"))
+                .andExpect(header().string("RateLimit-Policy", "\"default\";q=5;w=60"))
+                .andExpect(header().string("RateLimit", "\"default\";a=3"));
+    }
+
+    @Test
+    void should_set_retry_after_headers_when_rate_limited() throws Exception {
+        var result = RateLimitResult.builder()
+                .consumed(false)
+                .nanosToWaitForRefill(Duration.ofMillis(1500).toNanos())
+                .build();
+        when(rateLimitCheck1.rateLimit(any(), any())).thenReturn(new RateLimitResultWrapper(result));
+
+        standaloneSetup(new TestController())
+                .addFilters(filter).build()
+                .perform(get("/test"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string("X-Rate-Limit-Retry-After-Seconds", "1"))
+                .andExpect(header().string("Retry-After", "2"))
+                .andExpect(header().doesNotExist("RateLimit"));
+    }
+
+    @Test
+    void should_hide_rate_limit_headers_independent_of_style() throws Exception {
+        configuration.setHeaderStyle(RateLimitHeaderStyle.BOTH);
+        configuration.setHideHttpResponseHeaders(true);
+        var result = RateLimitResult.builder()
+                .consumed(false)
+                .nanosToWaitForRefill(Duration.ofSeconds(1).toNanos())
+                .policies(List.of(new RateLimitPolicy("default", 5, Duration.ofMinutes(1))))
+                .build();
+        when(rateLimitCheck1.rateLimit(any(), any())).thenReturn(new RateLimitResultWrapper(result));
+
+        standaloneSetup(new TestController())
+                .addFilters(filter).build()
+                .perform(get("/test"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().doesNotExist("X-Rate-Limit-Retry-After-Seconds"))
+                .andExpect(header().doesNotExist("Retry-After"))
+                .andExpect(header().doesNotExist("RateLimit"));
     }
 
 

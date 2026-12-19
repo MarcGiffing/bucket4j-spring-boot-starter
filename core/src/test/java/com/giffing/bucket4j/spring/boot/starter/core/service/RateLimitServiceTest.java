@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -42,7 +43,7 @@ class RateLimitServiceTest {
                 .bandwidths(List.of(BandWidth.builder().capacity(10).time(1).unit(ChronoUnit.MINUTES).build()))
                 .build();
         ProxyManagerWrapper proxy = mock(ProxyManagerWrapper.class);
-        RateLimitResultWrapper result = mock(RateLimitResultWrapper.class);
+        RateLimitResultWrapper result = consumedResult();
         when(proxy.tryConsumeAndReturnRemaining(any()))
                 .thenReturn(result);
         var config = RateLimitService.RateLimitConfig.<String>builder()
@@ -61,10 +62,10 @@ class RateLimitServiceTest {
                 .cacheKey("'override'")
                 .build();
 
-        assertThat(check.rateLimit(params, override)).isSameAs(result);
+        assertThat(check.rateLimit(params, override)).satisfies(withPolicyOf10PerMinute(result));
         verify(proxy).tryConsumeAndReturnRemaining(requestMatching("'override'", 5, false, TokensInheritanceStrategy.PROPORTIONALLY));
 
-        assertThat(check.rateLimit(params, null)).isSameAs(result);
+        assertThat(check.rateLimit(params, null)).satisfies(withPolicyOf10PerMinute(result));
         verify(proxy).tryConsumeAndReturnRemaining(requestMatching("'base'", 5, false, TokensInheritanceStrategy.PROPORTIONALLY));
 
         assertThat(check.rateLimit(params, RateLimitOverride.builder().executeCondition("false").build())).isNull();
@@ -89,7 +90,7 @@ class RateLimitServiceTest {
                 .bandwidths(List.of(BandWidth.builder().capacity(10).time(1).unit(ChronoUnit.MINUTES).build()))
                 .build();
         ProxyManagerWrapper proxy = mock(ProxyManagerWrapper.class);
-        RateLimitResultWrapper result = mock(RateLimitResultWrapper.class);
+        RateLimitResultWrapper result = consumedResult();
         when(proxy.tryConsumeAndReturnRemaining(any()))
                 .thenReturn(result);
         var config = RateLimitService.RateLimitConfig.<String>builder()
@@ -109,7 +110,7 @@ class RateLimitServiceTest {
                 .skipCondition("false")
                 .build();
 
-        assertThat(checks.getRateLimitChecks().get(0).rateLimit(params, override)).isSameAs(result);
+        assertThat(checks.getRateLimitChecks().get(0).rateLimit(params, override)).satisfies(withPolicyOf10PerMinute(result));
         assertThat(checks.getPostRateLimitChecks().get(0).rateLimit(params, "response", override)).isSameAs(result);
         verify(proxy).tryConsumeAndReturnRemaining(requestMatching("alice", 3, true, TokensInheritanceStrategy.PROPORTIONALLY));
         verify(proxy).tryConsumeAndReturnRemaining(requestMatching("alice", 3, false, TokensInheritanceStrategy.PROPORTIONALLY));
@@ -134,7 +135,7 @@ class RateLimitServiceTest {
                 .bandwidths(List.of(BandWidth.builder().capacity(10).time(1).unit(ChronoUnit.MINUTES).build()))
                 .build();
         ProxyManagerWrapper proxy = mock(ProxyManagerWrapper.class);
-        RateLimitResultWrapper result = mock(RateLimitResultWrapper.class);
+        RateLimitResultWrapper result = consumedResult();
         when(proxy.tryConsumeAndReturnRemaining(any()))
                 .thenReturn(result);
         var config = RateLimitService.RateLimitConfig.<String>builder()
@@ -224,6 +225,16 @@ class RateLimitServiceTest {
         assertThat(future).isCompletedExceptionally();
         assertThatThrownBy(future::join).hasCause(failure);
         verify(metricHandler).handle(eq(MetricType.CACHE_ERROR_COUNTER), eq("buckets"), eq(1L), any());
+    }
+
+    private static RateLimitResultWrapper consumedResult() {
+        return new RateLimitResultWrapper(RateLimitResult.builder().consumed(true).remainingTokens(7).build());
+    }
+
+    private static Consumer<RateLimitResultWrapper> withPolicyOf10PerMinute(RateLimitResultWrapper expected) {
+        return actual -> assertThat(actual.getRateLimitResult()).isEqualTo(expected.getRateLimitResult().toBuilder()
+                .policies(List.of(new RateLimitPolicy("10-in-60s", 10, Duration.ofMinutes(1))))
+                .build());
     }
 
     private static ConsumeRequest requestMatching(String key, int numTokens, boolean estimation, TokensInheritanceStrategy strategy) {
@@ -345,7 +356,7 @@ class RateLimitServiceTest {
                 .bandwidths(List.of(BandWidth.builder().capacity(10).time(1).unit(ChronoUnit.MINUTES).build()))
                 .build();
         var proxy = mock(ProxyManagerWrapper.class);
-        var result = mock(RateLimitResultWrapper.class);
+        var result = consumedResult();
         when(proxy.tryConsumeAndReturnRemaining(any()))
                 .thenReturn(result);
         var config = RateLimitService.RateLimitConfig.<String>builder()
@@ -359,7 +370,7 @@ class RateLimitServiceTest {
                 .build();
         var check = service.<String, Object>configureRateLimit(config).getRateLimitChecks().get(0);
 
-        assertThat(check.rateLimit(new ExpressionParams<>("request"), null)).isSameAs(result);
+        assertThat(check.rateLimit(new ExpressionParams<>("request"), null)).satisfies(withPolicyOf10PerMinute(result));
         verify(proxy).tryConsumeAndReturnRemaining(argThat(request -> request.key().equals("'key'")
                 && !request.estimation()
                 && request.maxWait().duration().equals(Duration.ofMillis(500))

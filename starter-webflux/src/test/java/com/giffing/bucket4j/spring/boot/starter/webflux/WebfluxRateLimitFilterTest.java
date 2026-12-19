@@ -19,9 +19,11 @@ import reactor.core.publisher.Mono;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -67,6 +69,7 @@ class WebfluxRateLimitFilterTest {
 
         when(exchange.getRequest()).thenReturn(serverHttpRequest);
         when(exchange.getResponse()).thenReturn(serverHttpResponse);
+        lenient().when(serverHttpResponse.getHeaders()).thenReturn(new HttpHeaders());
 
         lenient().when(chain.filter(exchange)).thenReturn(Mono.empty());
 
@@ -251,6 +254,83 @@ class WebfluxRateLimitFilterTest {
 
         assertEquals(failure, assertThrows(IllegalStateException.class, () -> filter.filter(exchange, chain).block()));
         verify(chain).filter(exchange);
+    }
+
+    @Test
+    void should_set_retry_after_headers_when_rate_limited() {
+        var headers = new HttpHeaders();
+        when(serverHttpResponse.getHeaders()).thenReturn(headers);
+        var result = RateLimitResult.builder()
+                .consumed(false)
+                .nanosToWaitForRefill(TimeUnit.MILLISECONDS.toNanos(1500))
+                .build();
+        when(rateLimitCheck1.rateLimit(any(), any()))
+                .thenReturn(new RateLimitResultWrapper(CompletableFuture.completedFuture(result)));
+
+        assertThrows(ReactiveRateLimitException.class, () -> filter.filter(exchange, chain).block());
+
+        assertEquals("1", headers.getFirst("X-Rate-Limit-Retry-After-Seconds"));
+        assertEquals("2", headers.getFirst("Retry-After"));
+    }
+
+    @Test
+    void should_prefer_configured_headers_over_generated_but_keep_existing_response_headers() {
+        configuration.setHttpResponseHeaders(Map.of("retry-after", "42", "X-Existing", "configured"));
+        var headers = new HttpHeaders();
+        headers.set("X-Existing", "existing");
+        when(serverHttpResponse.getHeaders()).thenReturn(headers);
+        var result = RateLimitResult.builder()
+                .consumed(false)
+                .nanosToWaitForRefill(TimeUnit.SECONDS.toNanos(1))
+                .build();
+        when(rateLimitCheck1.rateLimit(any(), any()))
+                .thenReturn(new RateLimitResultWrapper(CompletableFuture.completedFuture(result)));
+
+        assertThrows(ReactiveRateLimitException.class, () -> filter.filter(exchange, chain).block());
+
+        assertEquals(List.of("42"), headers.get("Retry-After"));
+        assertEquals(List.of("existing"), headers.get("X-Existing"));
+        assertEquals("1", headers.getFirst("X-Rate-Limit-Retry-After-Seconds"));
+    }
+
+    @Test
+    void should_not_overwrite_existing_response_headers_with_generated_headers() {
+        configuration.setHttpResponseHeaders(Map.of("Retry-After", "42"));
+        var headers = new HttpHeaders();
+        headers.set("Retry-After", "existing");
+        headers.set("X-Rate-Limit-Retry-After-Seconds", "existing");
+        when(serverHttpResponse.getHeaders()).thenReturn(headers);
+        var result = RateLimitResult.builder()
+                .consumed(false)
+                .nanosToWaitForRefill(TimeUnit.SECONDS.toNanos(1))
+                .build();
+        when(rateLimitCheck1.rateLimit(any(), any()))
+                .thenReturn(new RateLimitResultWrapper(CompletableFuture.completedFuture(result)));
+
+        assertThrows(ReactiveRateLimitException.class, () -> filter.filter(exchange, chain).block());
+
+        assertEquals(List.of("existing"), headers.get("Retry-After"));
+        assertEquals(List.of("existing"), headers.get("X-Rate-Limit-Retry-After-Seconds"));
+    }
+
+    @Test
+    void should_set_ietf_headers_when_configured() {
+        configuration.setHeaderStyle(RateLimitHeaderStyle.IETF);
+        var headers = new HttpHeaders();
+        when(serverHttpResponse.getHeaders()).thenReturn(headers);
+        var result = RateLimitResult.builder()
+                .consumed(true)
+                .remainingTokens(3)
+                .policies(List.of(new RateLimitPolicy("default", 5, Duration.ofMinutes(1))))
+                .build();
+        when(rateLimitCheck1.rateLimit(any(), any()))
+                .thenReturn(new RateLimitResultWrapper(CompletableFuture.completedFuture(result)));
+
+        filter.filter(exchange, chain).block();
+
+        assertEquals("\"default\";q=5;w=60", headers.getFirst("RateLimit-Policy"));
+        assertEquals("\"default\";a=3", headers.getFirst("RateLimit"));
+        assertNull(headers.getFirst("X-Rate-Limit-Remaining"));
     }
 
     private void rateLimitConfig(Long remainingTokens, RateLimitCheck<ServerHttpRequest> rateLimitCheck) {

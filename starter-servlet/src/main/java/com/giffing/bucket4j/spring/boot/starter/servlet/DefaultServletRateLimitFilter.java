@@ -4,7 +4,7 @@ import com.giffing.bucket4j.spring.boot.starter.context.ExpressionParams;
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimitConditionMatchingStrategy;
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimitResult;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.FilterConfiguration;
-import com.giffing.bucket4j.spring.boot.starter.core.service.RateLimitService;
+import com.giffing.bucket4j.spring.boot.starter.core.header.RateLimitHeaders;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -15,7 +15,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Servlet {@link Filter} class to configure Bucket4j on each request.
@@ -39,13 +38,18 @@ public class DefaultServletRateLimitFilter extends OncePerRequestFilter implemen
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
         boolean allConsumed = true;
-        Long remainingLimit = null;
+        RateLimitResult lowestRemaining = null;
         for (var rl : filterConfig.getRateLimitChecks()) {
             var wrapper = rl.rateLimit(new ExpressionParams<>(request), null);
             if (wrapper != null) {
                 var rateLimitResult = wrapper.getRateLimitResult();
+                if (rateLimitResult.isSkipped()) {
+                    continue;
+                }
                 if (rateLimitResult.isConsumed()) {
-                    remainingLimit = RateLimitService.getRemainingLimit(remainingLimit, rateLimitResult);
+                    if (lowestRemaining == null || rateLimitResult.getRemainingTokens() < lowestRemaining.getRemainingTokens()) {
+                        lowestRemaining = rateLimitResult;
+                    }
                 } else {
                     allConsumed = false;
                     handleHttpResponseOnRateLimiting(response, rateLimitResult);
@@ -58,9 +62,10 @@ public class DefaultServletRateLimitFilter extends OncePerRequestFilter implemen
         }
 
         if (allConsumed) {
-            if (remainingLimit != null && Boolean.FALSE.equals(filterConfig.getHideHttpResponseHeaders())) {
-                log.debug("add-x-rate-limit-remaining-header;limit:{}", remainingLimit);
-                response.setHeader("X-Rate-Limit-Remaining", "" + remainingLimit);
+            if (lowestRemaining != null) {
+                var headers = RateLimitHeaders.forConsumed(filterConfig.effectiveHeaderStyle(), lowestRemaining);
+                log.debug("add-rate-limit-headers;headers:{}", headers);
+                headers.forEach(response::setHeader);
             }
             filterChain.doFilter(request, response);
             filterConfig.getPostRateLimitChecks()
@@ -76,8 +81,8 @@ public class DefaultServletRateLimitFilter extends OncePerRequestFilter implemen
 
     private void handleHttpResponseOnRateLimiting(HttpServletResponse httpResponse, RateLimitResult rateLimitResult) throws IOException {
         httpResponse.setStatus(filterConfig.getHttpStatusCode().value());
+        RateLimitHeaders.forRejected(filterConfig.effectiveHeaderStyle(), rateLimitResult).forEach(httpResponse::setHeader);
         if (Boolean.FALSE.equals(filterConfig.getHideHttpResponseHeaders())) {
-            httpResponse.setHeader("X-Rate-Limit-Retry-After-Seconds", "" + TimeUnit.NANOSECONDS.toSeconds(rateLimitResult.getNanosToWaitForRefill()));
             filterConfig.getHttpResponseHeaders().forEach(httpResponse::setHeader);
         }
         if (filterConfig.getHttpResponseBody() != null) {

@@ -3,6 +3,7 @@ package com.giffing.bucket4j.spring.boot.starter.core;
 import com.giffing.bucket4j.spring.boot.starter.context.ExecutePredicate;
 import com.giffing.bucket4j.spring.boot.starter.context.PostRateLimitCheck;
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimitCheck;
+import com.giffing.bucket4j.spring.boot.starter.context.RateLimitHeaderStyle;
 import com.giffing.bucket4j.spring.boot.starter.context.metrics.MetricHandler;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JBootProperties;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JConfiguration;
@@ -68,6 +69,36 @@ class FilterConfigurationSupportTest {
         assertThat(result.getMetrics()).isSameAs(filter.getMetrics());
         assertThat(result.getRateLimitChecks()).containsExactly(check);
         assertThat(result.getPostRateLimitChecks()).containsExactly(postCheck);
+    }
+
+    @Test
+    void should_resolve_header_style_from_filter_or_global_properties() {
+        var service = mock(RateLimitService.class);
+        var support = new FilterConfigurationSupport<Object, Object>(service, null, List.of(), Map.of());
+        when(service.<Object, Object>configureRateLimit(any())).thenReturn(
+                RateLimitService.RateLimitConfigresult.<Object, Object>builder()
+                        .rateLimitChecks(List.of())
+                        .postRateLimitChecks(List.of())
+                        .build());
+        var properties = new Bucket4JBootProperties();
+        properties.setHeaderStyle(RateLimitHeaderStyle.IETF);
+        var filter = new Bucket4JConfiguration();
+
+        assertThat(support.buildFilterConfig(filter, mock(ProxyManagerWrapper.class), properties.getOnCacheError(), properties.getHeaderStyle()).getHeaderStyle())
+                .isEqualTo(RateLimitHeaderStyle.IETF);
+
+        filter.setHeaderStyle(RateLimitHeaderStyle.BOTH);
+        assertThat(support.buildFilterConfig(filter, mock(ProxyManagerWrapper.class), properties.getOnCacheError(), properties.getHeaderStyle()).getHeaderStyle())
+                .isEqualTo(RateLimitHeaderStyle.BOTH);
+
+        filter.setHideHttpResponseHeaders(true);
+        assertThat(support.buildFilterConfig(filter, mock(ProxyManagerWrapper.class), properties.getOnCacheError(), properties.getHeaderStyle()).effectiveHeaderStyle())
+                .isEqualTo(RateLimitHeaderStyle.NONE);
+
+        assertThat(support.buildFilterConfig(new Bucket4JConfiguration(), mock(ProxyManagerWrapper.class)).getHeaderStyle())
+                .isEqualTo(RateLimitHeaderStyle.LEGACY);
+        assertThat(support.buildFilterConfig(new Bucket4JConfiguration(), mock(ProxyManagerWrapper.class), null).getHeaderStyle())
+                .isEqualTo(RateLimitHeaderStyle.LEGACY);
     }
 
     @Test

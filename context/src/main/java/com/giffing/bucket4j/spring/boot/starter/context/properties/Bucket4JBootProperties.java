@@ -1,6 +1,7 @@
 package com.giffing.bucket4j.spring.boot.starter.context.properties;
 
 import com.giffing.bucket4j.spring.boot.starter.context.CacheErrorStrategy;
+import com.giffing.bucket4j.spring.boot.starter.context.RateLimitHeaderStyle;
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimiting;
 import com.giffing.bucket4j.spring.boot.starter.context.converter.EnumValue;
 import jakarta.validation.Valid;
@@ -60,6 +61,13 @@ public class Bucket4JBootProperties {
      */
     @NotNull
     private CacheErrorStrategy onCacheError = CacheErrorStrategy.THROW;
+
+    /**
+     * The style of the rate limit HTTP response headers (legacy, ietf, both, none).
+     * Can be overridden per filter.
+     */
+    @NotNull
+    private RateLimitHeaderStyle headerStyle = RateLimitHeaderStyle.LEGACY;
 
     /**
      * Periodic removal of expired buckets for caches without automatic expiration (PostgreSQL).

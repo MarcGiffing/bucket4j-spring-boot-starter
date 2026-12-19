@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.giffing.bucket4j.spring.boot.starter.context.CacheErrorStrategy;
 import com.giffing.bucket4j.spring.boot.starter.context.FilterMethod;
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimitConditionMatchingStrategy;
+import com.giffing.bucket4j.spring.boot.starter.context.RateLimitHeaderStyle;
 import com.giffing.bucket4j.spring.boot.starter.context.constraintvalidations.ValidPredicateNames;
 import com.giffing.bucket4j.spring.boot.starter.context.converter.EnumValue;
 import jakarta.validation.Valid;
@@ -101,6 +102,12 @@ public class Bucket4JConfiguration implements Serializable {
     private Boolean hideHttpResponseHeaders = Boolean.FALSE;
 
     private Map<String, String> httpResponseHeaders = new HashMap<>();
+
+    /**
+     * Overrides the global style of the rate limit headers ({@code bucket4j.header-style}) for this filter.
+     * Has no effect if {@link #hideHttpResponseHeaders} is true.
+     */
+    private RateLimitHeaderStyle headerStyle;
 
     @NotNull
     @Valid

@@ -9,6 +9,7 @@ import org.junit.platform.suite.api.Suite;
         ReactiveGreadyRefillSpeedTest.class,
         ReactiveIntervalRefillSpeedTest.class,
         ReactiveMaxWaitTimeTest.class,
+        ReactiveRateLimitHeaderStyleTest.class,
 })
 public class WebfluxTestSuite {
 }

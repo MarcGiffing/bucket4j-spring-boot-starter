@@ -33,6 +33,7 @@ The current development version uses Spring Boot 4.2.0 and Bucket4j 8.23.0.
 *** <<skip_execution_predicates>>
 *** <<cache_key_filter>>
 *** <<post-execute-condition>>
+*** <<response_headers>>
 
 * <<features>>
 ** <<dynamic_config_updates>>
@@ -255,6 +256,9 @@ bucket4j.proxy.request-timeout=2s # optional timeout for cache operations
 # Behaviour if the cache is not available or responds with an error (can be overridden per filter: bucket4j.filters[0].on-cache-error or method: bucket4j.methods[0].on-cache-error)
 bucket4j.on-cache-error=throw # [throw, allow, deny]
 
+# Style of the rate limit response headers (can be overridden per filter: bucket4j.filters[0].header-style)
+bucket4j.header-style=legacy # [legacy, ietf, both, none]
+
 # Optional removal of expired buckets for caches without automatic expiration (PostgreSQL)
 bucket4j.expired-entries-cleanup.enabled=false
 bucket4j.expired-entries-cleanup.cron=0 0 * * * *
@@ -290,7 +294,8 @@ bucket4j.filters[0].http-content-type=application/json
 bucket4j.filters[0].http-status-code=TOO_MANY_REQUESTS # Enum value of org.springframework.http.HttpStatus
 bucket4j.filters[0].http-response-body={ "message": "Too many requests" } # the json response which should be added to the body
 bucket4j.filters[0].http-response-headers.<MY_CUSTOM_HEADER>=MY_CUSTOM_HEADER_VALUE # You can add any numbers of custom headers
-bucket4j.filters[0].hide-http-response-headers=true # Hides response headers like x-rate-limit-remaining or x-rate-limit-retry-after-seconds on rate limiting
+bucket4j.filters[0].hide-http-response-headers=true # Hides all rate limit and custom response headers on rate limiting
+bucket4j.filters[0].header-style=ietf # [legacy, ietf, both, none] overrides bucket4j.header-style, see <<response_headers>>
 bucket4j.filters[0].url=.* # a regular expression
 bucket4j.filters[0].strategy=first # [first, all] controls which limits are checked before handling the request
 bucket4j.filters[0].rate-limits[0].cache-key=getRemoteAddr() # defines the cache key. It will be evaluated with the Spring Expression Language
@@ -546,6 +551,21 @@ With the post execute condition you can check the HTTP response status code and 
 
 image::src/main/doc/plantuml/post_execution_condition.png[]
 
+[[response_headers]]
+=== Response Headers
+
+The filters (Servlet and WebFlux) add rate limit headers depending on `header-style`:
+
+* `legacy` (default): `X-Rate-Limit-Remaining` and, on rejection, `X-Rate-Limit-Retry-After-Seconds`
+* `ietf`: `RateLimit-Policy` and `RateLimit` according to the https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/[IETF draft (version 12)]
+* `both`: legacy and IETF headers
+* `none`: no rate limit headers
+
+Except for `none`, rejected requests also get the standard `Retry-After` header (seconds).
+Each bandwidth is a policy named by its `id` or, without id, by its limit (e.g. `100-in-60s`).
+The quota is the `refill-capacity` (or `capacity` if not set), so with a larger burst `capacity` the remaining tokens can exceed it.
+Bucket4j only provides the remaining tokens and reset time of the whole bucket, so `RateLimit` is only sent for rate limits with a single bandwidth.
+
 [[features]]
 == Features
 
@@ -691,6 +711,7 @@ This section is meant to help you migrate your application to new version of thi
 * WebFlux with `strategy=all` now stops at the first rejected pre-check, matching Servlet.
 * Filter configurations cached with Java serialization (e.g. Hazelcast, JCache) by an older version can't be read anymore. Clear the filter configuration cache (`bucket4j.filter-config-cache-name`) on upgrade; rolling upgrades with mixed versions sharing this cache are not supported.
 * `ProxyManagerWrapper.tryConsumeAndReturnRemaining` now takes a single `ConsumeRequest` parameter. Only affects custom `CacheResolver` implementations which don't extend `AbstractCacheResolverTemplate`.
+* Rejected requests now contain the standard `Retry-After` header. WebFlux now also sets `X-Rate-Limit-Retry-After-Seconds` like Servlet. Use `header-style=none` or `hide-http-response-headers=true` to suppress them.
 
 ==== Spring Boot Starter Bucket4j 0.14
 

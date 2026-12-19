@@ -13,6 +13,7 @@ import org.junit.platform.suite.api.Suite;
         EmptyHttpResponseTest.class,
         ChangeResponseHttpStatusCodeTest.class,
         AddResponseHeaderTest.class,
+        RateLimitHeaderStyleTest.class,
         SkipConditionTest.class,
         ExecuteConditionTest.class,
         Bucket4jDisabledTest.class

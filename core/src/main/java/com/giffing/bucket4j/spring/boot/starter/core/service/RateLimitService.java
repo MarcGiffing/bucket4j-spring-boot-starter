@@ -94,6 +94,7 @@ public class RateLimitService {
             var bucketConfiguration = createBucketConfigurationSupplier(rl);
             var executionPredicate = prepareExecutionPredicates(rl, executePredicates);
             var skipPredicate = prepareSkipPredicates(rl, executePredicates);
+            var policies = RateLimitPolicy.of(rl.getBandwidths());
 
             RateLimitCheck<R> rlc = (expressionParams, overridableRateLimit) -> {
 
@@ -105,7 +106,9 @@ public class RateLimitService {
                 RateLimitResultWrapper rateLimitResultWrapper = null;
                 if (!skipRateLimit) {
 
-                    rateLimitResultWrapper = tryConsume(rateLimitConfig, expressionParams, rlToUse, isEstimation, bucketConfiguration, false);
+                    rateLimitResultWrapper = withPolicies(
+                            tryConsume(rateLimitConfig, expressionParams, rlToUse, isEstimation, bucketConfiguration, false),
+                            policies);
                 }
                 return rateLimitResultWrapper;
             };
@@ -135,6 +138,20 @@ public class RateLimitService {
         });
 
         return new RateLimitConfigresult<>(rateLimitChecks, postRateLimitChecks);
+    }
+
+    /**
+     * Adds the quota policies of the rate limit to the result (used for the IETF RateLimit headers).
+     */
+    private static RateLimitResultWrapper withPolicies(RateLimitResultWrapper wrapper, List<RateLimitPolicy> policies) {
+        if (wrapper == null || policies.isEmpty()) {
+            return wrapper;
+        }
+        if (wrapper.isSynchronous()) {
+            return new RateLimitResultWrapper(wrapper.getRateLimitResult().toBuilder().policies(policies).build());
+        }
+        return new RateLimitResultWrapper(wrapper.getRateLimitResultCompletableFuture()
+                .thenApply(result -> result == null ? null : result.toBuilder().policies(policies).build()));
     }
 
     private <R> RateLimitResultWrapper tryConsume(RateLimitConfig<R> rateLimitConfig, ExpressionParams<R> expressionParams, RateLimit rlToUse, boolean isEstimation, Supplier<BucketConfiguration> bucketConfigurationSupplier, boolean postCheck) {

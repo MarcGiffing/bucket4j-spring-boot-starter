@@ -3,6 +3,7 @@ package com.giffing.bucket4j.spring.boot.starter.core;
 import com.giffing.bucket4j.spring.boot.starter.context.CacheErrorStrategy;
 import com.giffing.bucket4j.spring.boot.starter.context.ExecutePredicate;
 import com.giffing.bucket4j.spring.boot.starter.context.KeyFilter;
+import com.giffing.bucket4j.spring.boot.starter.context.RateLimitHeaderStyle;
 import com.giffing.bucket4j.spring.boot.starter.context.metrics.MetricHandler;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JBootProperties;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JConfiguration;
@@ -44,6 +45,18 @@ public class FilterConfigurationSupport<R, P> {
             Bucket4JConfiguration config,
             ProxyManagerWrapper proxyWrapper,
             CacheErrorStrategy defaultOnCacheError) {
+        return buildFilterConfig(config, proxyWrapper, defaultOnCacheError, RateLimitHeaderStyle.LEGACY);
+    }
+
+    /**
+     * @param defaultOnCacheError the global cache error strategy which is used if the filter doesn't override it
+     * @param defaultHeaderStyle  the global header style which is used if the filter doesn't override it
+     */
+    public FilterConfiguration<R, P> buildFilterConfig(
+            Bucket4JConfiguration config,
+            ProxyManagerWrapper proxyWrapper,
+            CacheErrorStrategy defaultOnCacheError,
+            RateLimitHeaderStyle defaultHeaderStyle) {
 
         var rateLimitConfig = RateLimitService.RateLimitConfig.<R>builder()
                 .rateLimits(config.getRateLimits())
@@ -64,6 +77,8 @@ public class FilterConfigurationSupport<R, P> {
         var rateLimitConfigResult = rateLimitService.<R, P>configureRateLimit(rateLimitConfig);
 
         FilterConfiguration<R, P> filterConfig = mapFilterConfiguration(config);
+        filterConfig.setHeaderStyle(Objects.requireNonNullElse(config.getHeaderStyle(),
+                Objects.requireNonNullElse(defaultHeaderStyle, RateLimitHeaderStyle.LEGACY)));
         rateLimitConfigResult.getRateLimitChecks().forEach(filterConfig::addRateLimitCheck);
         rateLimitConfigResult.getPostRateLimitChecks().forEach(filterConfig::addPostRateLimitCheck);
 

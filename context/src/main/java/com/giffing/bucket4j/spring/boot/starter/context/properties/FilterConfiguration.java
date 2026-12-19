@@ -3,6 +3,7 @@ package com.giffing.bucket4j.spring.boot.starter.context.properties;
 import com.giffing.bucket4j.spring.boot.starter.context.PostRateLimitCheck;
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimitCheck;
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimitConditionMatchingStrategy;
+import com.giffing.bucket4j.spring.boot.starter.context.RateLimitHeaderStyle;
 import com.giffing.bucket4j.spring.boot.starter.context.converter.EnumValue;
 import lombok.Data;
 import lombok.ToString;
@@ -39,6 +40,21 @@ public class FilterConfiguration<R, P> {
      * x-rate-limit-retry-after-seconds
      */
     private Boolean hideHttpResponseHeaders = Boolean.FALSE;
+
+    /**
+     * The style of the rate limit headers. Has no effect if {@link #hideHttpResponseHeaders} is true.
+     */
+    private RateLimitHeaderStyle headerStyle = RateLimitHeaderStyle.LEGACY;
+
+    /**
+     * @return the style of the rate limit headers considering {@link #hideHttpResponseHeaders}
+     */
+    public RateLimitHeaderStyle effectiveHeaderStyle() {
+        if (Boolean.TRUE.equals(hideHttpResponseHeaders)) {
+            return RateLimitHeaderStyle.NONE;
+        }
+        return headerStyle != null ? headerStyle : RateLimitHeaderStyle.LEGACY;
+    }
 
     /**
      * The HTTP Content-Type which should be returned when limiting the rate

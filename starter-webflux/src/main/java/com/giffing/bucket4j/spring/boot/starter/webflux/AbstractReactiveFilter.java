@@ -5,15 +5,18 @@ import com.giffing.bucket4j.spring.boot.starter.context.RateLimitConditionMatchi
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimitResult;
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimitResultWrapper;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.FilterConfiguration;
+import com.giffing.bucket4j.spring.boot.starter.core.header.RateLimitHeaders;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.http.server.reactive.ServerHttpResponse;
+import org.springframework.util.LinkedCaseInsensitiveMap;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.util.Map;
 import java.util.Objects;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -74,14 +77,19 @@ public class AbstractReactiveFilter {
                 rateLimitResult.getNanosToWaitForRefill(),
                 rateLimitResult.getNanosToWaitForReset());
 
+        var headerStyle = filterConfig.effectiveHeaderStyle();
         if (!rateLimitResult.isConsumed()) {
+            // configured headers override the generated ones; headers which are already part of the response are kept
+            Map<String, String> headers = new LinkedCaseInsensitiveMap<>();
+            headers.putAll(RateLimitHeaders.forRejected(headerStyle, rateLimitResult));
             if (Boolean.FALSE.equals(filterConfig.getHideHttpResponseHeaders())) {
-                filterConfig.getHttpResponseHeaders().forEach((headername, value) -> {
-                    if (!response.getHeaders().containsHeader(headername)) {
-                        response.getHeaders().add(headername, value);
-                    }
-                });
+                headers.putAll(filterConfig.getHttpResponseHeaders());
             }
+            headers.forEach((name, value) -> {
+                if (!response.getHeaders().containsHeader(name)) {
+                    response.getHeaders().set(name, value);
+                }
+            });
             if (filterConfig.getHttpResponseBody() != null) {
                 response.setStatusCode(filterConfig.getHttpStatusCode());
                 response.getHeaders().set("Content-Type", filterConfig.getHttpContentType());
@@ -91,10 +99,9 @@ public class AbstractReactiveFilter {
                 return Mono.error(new ReactiveRateLimitException(filterConfig.getHttpStatusCode(), null));
             }
         }
-        if (Boolean.FALSE.equals(filterConfig.getHideHttpResponseHeaders())) {
-            log.debug("header;X-Rate-Limit-Remaining:{}", rateLimitResult.getRemainingTokens());
-            response.getHeaders().set("X-Rate-Limit-Remaining", String.valueOf(rateLimitResult.getRemainingTokens()));
-        }
+        var headers = RateLimitHeaders.forConsumed(headerStyle, rateLimitResult);
+        log.debug("add-rate-limit-headers;headers:{}", headers);
+        headers.forEach((name, value) -> response.getHeaders().set(name, value));
 
         return chain.apply(exchange)
                 .then(Mono.defer(() ->

@@ -3,11 +3,13 @@ package com.giffing.bucket4j.spring.boot.starter.context;
 import lombok.Builder;
 import lombok.Data;
 
+import java.util.List;
+
 /**
  * This data class holds the information of a rate limit check.
  */
 @Data
-@Builder
+@Builder(toBuilder = true)
 public class RateLimitResult {
 
     /**
@@ -42,6 +44,12 @@ public class RateLimitResult {
      * A skipped result must be ignored like a skipped rate limit check.
      */
     private final boolean skipped;
+
+    /**
+     * The quota policies of the bandwidths of the rate limit (used for the IETF RateLimit headers).
+     */
+    @Builder.Default
+    private final List<RateLimitPolicy> policies = List.of();
 
     public static RateLimitResult skippedResult() {
         return RateLimitResult.builder().consumed(true).skipped(true).build();
