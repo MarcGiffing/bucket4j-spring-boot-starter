@@ -5,6 +5,7 @@ import com.giffing.bucket4j.spring.boot.starter.core.cache.AbstractCacheResolver
 import com.giffing.bucket4j.spring.boot.starter.core.cache.CacheResolver;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.SyncCacheResolver;
 import io.github.bucket4j.distributed.proxy.AbstractProxyManager;
+import io.github.bucket4j.distributed.proxy.AbstractProxyManagerBuilder;
 import io.github.bucket4j.distributed.proxy.ProxyManager;
 import io.github.bucket4j.grid.jcache.Bucket4jJCache;
 import io.github.bucket4j.grid.jcache.JCacheProxyManager;
@@ -36,11 +37,11 @@ public class JCacheCacheResolver extends AbstractCacheResolverTemplate<String> i
     }
 
     @Override
-    public AbstractProxyManager<String> getProxyManager(String cacheName) {
+    protected AbstractProxyManagerBuilder<String, ? extends AbstractProxyManager<String>, ?> getProxyManagerBuilder(String cacheName) {
         Cache<String, byte[]> springCache = cacheManager.getCache(cacheName);
         if (springCache == null) {
             throw new JCacheNotFoundException(cacheName);
         }
-        return Bucket4jJCache.entryProcessorBasedBuilder(springCache).build();
+        return Bucket4jJCache.entryProcessorBasedBuilder(springCache);
     }
 }

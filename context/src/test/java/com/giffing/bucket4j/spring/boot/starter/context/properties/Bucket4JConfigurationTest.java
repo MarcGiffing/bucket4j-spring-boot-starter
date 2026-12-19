@@ -1,10 +1,6 @@
 package com.giffing.bucket4j.spring.boot.starter.context.properties;
 
-import tools.jackson.databind.ObjectMapper;
-import com.giffing.bucket4j.spring.boot.starter.context.ExecutePredicateDefinition;
-import com.giffing.bucket4j.spring.boot.starter.context.FilterMethod;
-import com.giffing.bucket4j.spring.boot.starter.context.RateLimitConditionMatchingStrategy;
-import com.giffing.bucket4j.spring.boot.starter.context.RefillSpeed;
+import com.giffing.bucket4j.spring.boot.starter.context.*;
 import io.github.bucket4j.TokensInheritanceStrategy;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -12,12 +8,14 @@ import jakarta.validation.ValidatorFactory;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import tools.jackson.core.JacksonException;
-
-import java.util.Collections;
-import java.time.temporal.ChronoUnit;
-import java.util.List;
 import org.springframework.http.HttpStatus;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+
+import java.time.Duration;
+import java.time.temporal.ChronoUnit;
+import java.util.Collections;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -83,6 +81,21 @@ class Bucket4JConfigurationTest {
         String serialized = mapper.writeValueAsString(config);
         Bucket4JConfiguration deserialized = mapper.readValue(serialized, Bucket4JConfiguration.class);
         assertThat(config).isEqualTo(deserialized);
+    }
+
+    @Test
+    void should_keep_proxy_options_after_serialization() throws JacksonException {
+        config.setProxy(ProxyManagerProperties.builder()
+                .expiration(new ProxyManagerProperties.Expiration(ExpirationStrategy.FIXED_TTL, Duration.ofMinutes(5)))
+                .requestTimeout(Duration.ofSeconds(2))
+                .build());
+
+        ObjectMapper mapper = new ObjectMapper();
+        String serialized = mapper.writeValueAsString(config);
+        Bucket4JConfiguration deserialized = mapper.readValue(serialized, Bucket4JConfiguration.class);
+
+        assertThat(deserialized.getProxy()).isEqualTo(config.getProxy());
+        assertThat(deserialized).isEqualTo(config);
     }
 
     @Test

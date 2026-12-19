@@ -30,4 +30,10 @@ public class MethodProperties {
     @Valid
     private RateLimit rateLimit;
 
+    /**
+     * Overrides the global ProxyManager options ({@code bucket4j.proxy}) for this method configuration.
+     */
+    @Valid
+    private ProxyManagerProperties proxy;
+
 }

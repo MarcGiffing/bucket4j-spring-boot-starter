@@ -9,6 +9,7 @@ import com.giffing.bucket4j.spring.boot.starter.context.FilterMethod;
 import com.giffing.bucket4j.spring.boot.starter.context.metrics.MetricHandler;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JBootProperties;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JConfiguration;
+import com.giffing.bucket4j.spring.boot.starter.context.properties.ProxyManagerProperties;
 import com.giffing.bucket4j.spring.boot.starter.core.FilterConfigurationSupport;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.CacheManager;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.CacheUpdateEvent;
@@ -98,7 +99,7 @@ public class Bucket4JAutoConfigurationServletFilter
                 .forEach(filter -> {
                     filterConfigurationSupport.setDefaults(properties, filter);
                     filterCount.incrementAndGet();
-                    var filterConfig = filterConfigurationSupport.buildFilterConfig(filter, cacheResolver.resolve(filter.getCacheName()));
+                    var filterConfig = filterConfigurationSupport.buildFilterConfig(filter, cacheResolver.resolve(filter.getCacheName(), ProxyManagerProperties.merge(properties.getProxy(), filter.getProxy())));
 
                     servletConfigurationHolder.addFilterConfiguration(filter);
 
@@ -120,7 +121,7 @@ public class Bucket4JAutoConfigurationServletFilter
         if (newConfig.getFilterMethod().equals(FilterMethod.SERVLET)) {
             try {
                 var filter = context.getBean(event.getKey(), ServletRateLimitFilter.class);
-                var newFilterConfig = filterConfigurationSupport.buildFilterConfig(newConfig, cacheResolver.resolve(newConfig.getCacheName()));
+                var newFilterConfig = filterConfigurationSupport.buildFilterConfig(newConfig, cacheResolver.resolve(newConfig.getCacheName(), ProxyManagerProperties.merge(properties.getProxy(), newConfig.getProxy())));
                 filter.setFilterConfig(newFilterConfig);
             } catch (Exception exception) {
                 log.warn("Failed to update Servlet Filter configuration. {}", exception.getMessage());

@@ -47,6 +47,17 @@ CREATE TABLE IF NOT EXISTS bucket (
 CREATE INDEX IF NOT EXISTS idx_bucket4j_id ON bucket(id);
 ```
 
+### Removing expired buckets
+
+PostgreSQL doesn't remove expired rows automatically. Configure an expiration strategy and enable the cleanup job:
+
+```properties
+bucket4j.proxy.expiration.strategy=refill-up-to-max
+bucket4j.proxy.expiration.duration=10m
+bucket4j.expired-entries-cleanup.enabled=true
+bucket4j.expired-entries-cleanup.cron=0 0 * * * *
+```
+
 ## Components
 
 ### PostgreSQLCacheResolver

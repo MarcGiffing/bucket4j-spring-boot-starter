@@ -3,18 +3,38 @@ package com.giffing.bucket4j.spring.boot.starter.core.cache;
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimitResult;
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimitResultWrapper;
 import com.giffing.bucket4j.spring.boot.starter.context.metrics.MetricBucketListener;
+import com.giffing.bucket4j.spring.boot.starter.context.properties.ProxyManagerProperties;
+import com.giffing.bucket4j.spring.boot.starter.core.exception.ProxyManagerConfigurationException;
 import io.github.bucket4j.*;
 import io.github.bucket4j.distributed.AsyncBucketProxy;
+import io.github.bucket4j.distributed.ExpirationAfterWriteStrategy;
 import io.github.bucket4j.distributed.proxy.AbstractProxyManager;
+import io.github.bucket4j.distributed.proxy.AbstractProxyManagerBuilder;
 import lombok.extern.slf4j.Slf4j;
 
+import java.time.Duration;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
 public abstract class AbstractCacheResolverTemplate<T> {
 
+    private final Map<ProxyManagerKey, AbstractProxyManager<T>> proxyManagers = new ConcurrentHashMap<>();
+
     public ProxyManagerWrapper resolve(String cacheName) {
-        AbstractProxyManager<T> proxyManager = getProxyManager(cacheName);
+        return resolve(cacheName, null);
+    }
+
+    /**
+     * Resolves the {@link ProxyManagerWrapper} for the given cache with the given ProxyManager options.
+     * The ProxyManager is created once per combination of cache name and options.
+     */
+    public ProxyManagerWrapper resolve(String cacheName, ProxyManagerProperties proxyProperties) {
+        var effectiveProperties = ProxyManagerProperties.merge(null, proxyProperties);
+        AbstractProxyManager<T> proxyManager = proxyManagers.computeIfAbsent(
+                new ProxyManagerKey(cacheName, effectiveProperties),
+                key -> createProxyManager(cacheName, effectiveProperties));
         return (key, numTokens, estimate, bucketConfiguration, metricsListener, version, replaceStrategy) -> {
 
             if (isAsync()) {
@@ -42,7 +62,96 @@ public abstract class AbstractCacheResolverTemplate<T> {
 
     public abstract boolean isAsync();
 
-    public abstract AbstractProxyManager<T> getProxyManager(String cacheName);
+    /**
+     * Returns the Bucket4j builder of the ProxyManager for the given cache. The ProxyManager options
+     * ({@code bucket4j.proxy}) are applied to the builder before the ProxyManager is built.
+     * <p>
+     * Implementations should override this method instead of {@link #getProxyManager(String)}.
+     *
+     * @return the builder or null if the implementation only overrides {@link #getProxyManager(String)}
+     */
+    protected AbstractProxyManagerBuilder<T, ? extends AbstractProxyManager<T>, ?> getProxyManagerBuilder(String cacheName) {
+        return null;
+    }
+
+    /**
+     * Creates a ProxyManager with the default options of the cache implementation (without {@code bucket4j.proxy} options).
+     * <p>
+     * Legacy extension point: implementations overriding only this method don't support ProxyManager options.
+     * Override {@link #getProxyManagerBuilder(String)} instead.
+     */
+    public AbstractProxyManager<T> getProxyManager(String cacheName) {
+        var builder = getProxyManagerBuilder(cacheName);
+        if (builder == null) {
+            throw new UnsupportedOperationException(
+                    "%s must override getProxyManagerBuilder(String) or getProxyManager(String)".formatted(getClass().getName()));
+        }
+        return builder.build();
+    }
+
+    protected AbstractProxyManager<T> createProxyManager(String cacheName, ProxyManagerProperties proxyProperties) {
+        var builder = getProxyManagerBuilder(cacheName);
+        if (builder == null) {
+            if (proxyProperties.hasCustomSettings()) {
+                throw new ProxyManagerConfigurationException(cacheName,
+                        "The cache resolver %s does not support ProxyManager options (bucket4j.proxy) for cache '%s'"
+                                .formatted(getClass().getName(), cacheName));
+            }
+            return getProxyManager(cacheName);
+        }
+        applyProxyManagerProperties(cacheName, builder, proxyProperties);
+        return builder.build();
+    }
+
+    static void applyProxyManagerProperties(String cacheName, AbstractProxyManagerBuilder<?, ?, ?> builder, ProxyManagerProperties proxyProperties) {
+        var strategy = proxyProperties.getEffectiveExpirationStrategy();
+        var duration = proxyProperties.getExpirationDuration();
+        switch (strategy) {
+            case DEFAULT -> {
+                // keeps the expiration which is preconfigured by the cache implementation
+            }
+            case NONE -> builder.expirationAfterWrite(null);
+            case REFILL_UP_TO_MAX -> {
+                requireDuration(cacheName, strategy.name(), duration, true);
+                setExpiration(cacheName, builder, strategy.name(),
+                        ExpirationAfterWriteStrategy.basedOnTimeForRefillingBucketUpToMax(duration));
+            }
+            case FIXED_TTL -> {
+                requireDuration(cacheName, strategy.name(), duration, false);
+                setExpiration(cacheName, builder, strategy.name(),
+                        ExpirationAfterWriteStrategy.fixedTimeToLive(duration));
+            }
+        }
+
+        var requestTimeout = proxyProperties.getRequestTimeout();
+        if (requestTimeout != null) {
+            if (requestTimeout.isZero() || requestTimeout.isNegative()) {
+                throw new ProxyManagerConfigurationException(cacheName,
+                        "The request timeout of cache '%s' must be positive but was %s".formatted(cacheName, requestTimeout));
+            }
+            builder.requestTimeout(requestTimeout);
+        }
+    }
+
+    private static void requireDuration(String cacheName, String strategy, Duration duration, boolean zeroAllowed) {
+        if (duration == null || duration.isNegative() || (!zeroAllowed && duration.isZero())) {
+            throw new ProxyManagerConfigurationException(cacheName,
+                    "The expiration strategy %s of cache '%s' requires a %s expiration duration but was %s"
+                            .formatted(strategy, cacheName, zeroAllowed ? "non-negative" : "positive", duration));
+        }
+    }
+
+    private static void setExpiration(String cacheName, AbstractProxyManagerBuilder<?, ?, ?> builder, String strategy, ExpirationAfterWriteStrategy expiration) {
+        if (!builder.isExpireAfterWriteSupported()) {
+            throw new ProxyManagerConfigurationException(cacheName,
+                    "The cache implementation of cache '%s' (%s) does not support the expiration strategy %s"
+                            .formatted(cacheName, builder.getClass().getName(), strategy));
+        }
+        builder.expirationAfterWrite(expiration);
+    }
+
+    private record ProxyManagerKey(String cacheName, ProxyManagerProperties properties) {
+    }
 
     private RateLimitResultWrapper getSyncRateLimit(Integer numTokens, Bucket bucket) {
         log.debug("consume-token {}; available {}", numTokens, bucket.getAvailableTokens());

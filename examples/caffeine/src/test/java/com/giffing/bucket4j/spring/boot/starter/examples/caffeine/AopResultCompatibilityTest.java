@@ -1,12 +1,7 @@
 package com.giffing.bucket4j.spring.boot.starter.examples.caffeine;
 
 import com.giffing.bucket4j.spring.boot.starter.aop.aspect.RateLimitAspect;
-import com.giffing.bucket4j.spring.boot.starter.context.PostRateLimitCheck;
-import com.giffing.bucket4j.spring.boot.starter.context.RateLimitCheck;
-import com.giffing.bucket4j.spring.boot.starter.context.RateLimitException;
-import com.giffing.bucket4j.spring.boot.starter.context.RateLimitResult;
-import com.giffing.bucket4j.spring.boot.starter.context.RateLimitResultWrapper;
-import com.giffing.bucket4j.spring.boot.starter.context.RateLimiting;
+import com.giffing.bucket4j.spring.boot.starter.context.*;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JBootProperties;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.MethodProperties;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.RateLimit;
@@ -24,6 +19,7 @@ import java.util.concurrent.CompletableFuture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class AopResultCompatibilityTest {
@@ -77,7 +73,7 @@ class AopResultCompatibilityTest {
             throws Throwable {
         var service = mock(RateLimitService.class);
         var resolver = mock(SyncCacheResolver.class);
-        when(resolver.resolve("buckets")).thenReturn(mock(ProxyManagerWrapper.class));
+        when(resolver.resolve(eq("buckets"), any())).thenReturn(mock(ProxyManagerWrapper.class));
         RateLimitCheck<Method> check = (params, override) -> result;
         var checks = RateLimitService.RateLimitConfigresult.<Method, Object>builder()
                 .rateLimitChecks(List.of(check))

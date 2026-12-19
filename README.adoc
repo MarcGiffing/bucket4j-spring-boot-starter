@@ -245,7 +245,24 @@ bucket4j.default-http-response-body={ "message": "Too many requests!" }  # the j
 bucket4j.default-metric-tags[0].key=IP
 bucket4j.default-metric-tags[0].expression=getRemoteAddr()
 bucket4j.default-metric-tags[0].types=REJECTED_COUNTER
+
+# Optional ProxyManager options (can be overridden per filter: bucket4j.filters[0].proxy.* or method: bucket4j.methods[0].proxy.*)
+bucket4j.proxy.expiration.strategy=default # [default, refill-up-to-max, fixed-ttl, none] when unused buckets are removed from the cache
+bucket4j.proxy.expiration.duration=10s # required for refill-up-to-max and fixed-ttl
+bucket4j.proxy.request-timeout=2s # optional timeout for cache operations
+
+# Optional removal of expired buckets for caches without automatic expiration (PostgreSQL)
+bucket4j.expired-entries-cleanup.enabled=false
+bucket4j.expired-entries-cleanup.cron=0 0 * * * *
+bucket4j.expired-entries-cleanup.batch-size=1000
 ----
+
+[[bucket_expiration]]
+==== Bucket expiration
+
+With `default` each cache keeps its previous behaviour (Redis: 10 seconds after the bucket is fully refilled, other caches: no expiration).
+JCache and Ignite don't support an expiration strategy - configure the expiration in your caching provider instead.
+PostgreSQL requires the column `expires_at` and the `expired-entries-cleanup` to remove expired buckets.
 
 ==== Filter Bucket4j properties
 
@@ -628,6 +645,7 @@ This section is meant to help you migrate your application to new version of thi
 * Introduces a restructured Maven module architecture that requires explicit definition of dependencies for different use cases.
 * The dedicated Spring Cloud Gateway `GlobalFilter` integration was removed. `starter-webflux` provides a WebFlux `WebFilter`, not a `GlobalFilter`.
 * WebFlux with `strategy=all` now stops at the first rejected pre-check, matching Servlet.
+* Filter configurations cached with Java serialization (e.g. Hazelcast, JCache) by an older version can't be read anymore. Clear the filter configuration cache (`bucket4j.filter-config-cache-name`) on upgrade; rolling upgrades with mixed versions sharing this cache are not supported.
 
 ==== Spring Boot Starter Bucket4j 0.14
 

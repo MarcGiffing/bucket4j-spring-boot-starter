@@ -7,6 +7,7 @@ import com.giffing.bucket4j.spring.boot.starter.core.cache.SyncCacheResolver;
 import com.hazelcast.core.HazelcastInstance;
 import com.hazelcast.map.IMap;
 import io.github.bucket4j.distributed.proxy.AbstractProxyManager;
+import io.github.bucket4j.distributed.proxy.AbstractProxyManagerBuilder;
 import io.github.bucket4j.distributed.proxy.ProxyManager;
 import io.github.bucket4j.grid.hazelcast.Bucket4jHazelcast;
 import io.github.bucket4j.grid.hazelcast.HazelcastProxyManager;
@@ -38,8 +39,8 @@ public class HazelcastCacheResolver extends AbstractCacheResolverTemplate<String
     }
 
     @Override
-    public AbstractProxyManager<String> getProxyManager(String cacheName) {
+    protected AbstractProxyManagerBuilder<String, ? extends AbstractProxyManager<String>, ?> getProxyManagerBuilder(String cacheName) {
         IMap<String, byte[]> map = hazelcastInstance.getMap(cacheName);
-        return Bucket4jHazelcast.entryProcessorBasedBuilder(map).build();
+        return Bucket4jHazelcast.entryProcessorBasedBuilder(map);
     }
 }

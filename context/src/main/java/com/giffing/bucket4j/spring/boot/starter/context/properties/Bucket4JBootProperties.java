@@ -46,6 +46,21 @@ public class Bucket4JBootProperties {
     private String cacheToUse;
 
     /**
+     * Global options of the Bucket4j ProxyManager (e.g. bucket expiration, request timeout).
+     * Can be overridden per filter or method.
+     */
+    @NotNull
+    @Valid
+    private ProxyManagerProperties proxy = new ProxyManagerProperties();
+
+    /**
+     * Periodic removal of expired buckets for caches without automatic expiration (PostgreSQL).
+     */
+    @NotNull
+    @Valid
+    private ExpiredEntriesCleanupProperties expiredEntriesCleanup = new ExpiredEntriesCleanupProperties();
+
+    /**
      * Configuration for the {@link RateLimiting} annotation on method level.
      */
     @NotNull

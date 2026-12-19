@@ -3,6 +3,7 @@ package com.giffing.bucket4j.spring.boot.starter.cache.infinispan;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.AbstractCacheResolverTemplate;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.AsyncCacheResolver;
 import io.github.bucket4j.distributed.proxy.AbstractProxyManager;
+import io.github.bucket4j.distributed.proxy.AbstractProxyManagerBuilder;
 import io.github.bucket4j.grid.infinispan.Bucket4jInfinispan;
 import org.infinispan.AdvancedCache;
 import org.infinispan.Cache;
@@ -28,9 +29,9 @@ public class InfinispanCacheResolver extends AbstractCacheResolverTemplate<Strin
     }
 
     @Override
-    public AbstractProxyManager<String> getProxyManager(String cacheName) {
+    protected AbstractProxyManagerBuilder<String, ? extends AbstractProxyManager<String>, ?> getProxyManagerBuilder(String cacheName) {
         Cache<String, byte[]> cache = cacheContainer.getCache(cacheName);
-        return Bucket4jInfinispan.entryProcessorBasedBuilder(toMap(cache)).build();
+        return Bucket4jInfinispan.entryProcessorBasedBuilder(toMap(cache));
     }
 
     private static FunctionalMap.ReadWriteMap<String, byte[]> toMap(Cache<String, byte[]> cache) {

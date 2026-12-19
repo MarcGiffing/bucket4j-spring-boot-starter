@@ -4,6 +4,7 @@ import com.giffing.bucket4j.spring.boot.starter.context.*;
 import com.giffing.bucket4j.spring.boot.starter.context.metrics.MetricHandler;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JBootProperties;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.Metrics;
+import com.giffing.bucket4j.spring.boot.starter.context.properties.ProxyManagerProperties;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.SyncCacheResolver;
 import com.giffing.bucket4j.spring.boot.starter.core.service.RateLimitService;
 import com.giffing.bucket4j.spring.boot.starter.core.utils.RateLimitAopUtils;
@@ -45,7 +46,8 @@ public class RateLimitAspect {
     @PostConstruct
     public void init() {
         for (var methodProperty : bucket4JBootProperties.getMethods()) {
-            var proxyManagerWrapper = syncCacheResolver.resolve(methodProperty.getCacheName());
+            var proxyManagerWrapper = syncCacheResolver.resolve(methodProperty.getCacheName(),
+                    ProxyManagerProperties.merge(bucket4JBootProperties.getProxy(), methodProperty.getProxy()));
             var rateLimitConfig = RateLimitService.RateLimitConfig.<Method>builder()
                     .rateLimits(List.of(methodProperty.getRateLimit()))
                     .metricHandlers(metricHandlers)

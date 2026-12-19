@@ -28,6 +28,15 @@ public class Bucket4JAutoConfigFailureAnalyzer extends AbstractFailureAnalyzer<c
             actionMessage = "Please provide a default constructor.";
         }
 
+        if (cause instanceof com.giffing.bucket4j.spring.boot.starter.core.exception.ProxyManagerConfigurationException e) {
+            descriptionMessage = e.getMessage();
+            actionMessage = """
+                        Please check your bucket4j.proxy configuration (global, filter or method level) for cache '%s'.
+                        JCache and Ignite don't support an expiration strategy - configure the expiration in your caching provider instead.
+                        PostgreSQL requires the column 'expires_at' in the bucket table.
+                    """.formatted(e.getCacheName());
+        }
+
         if (cause instanceof NoCacheConfiguredException e) {
             descriptionMessage = "No Bucket4j cache configuration found - cache-to-use: %s".formatted(e.getCacheToUse());
             actionMessage = """

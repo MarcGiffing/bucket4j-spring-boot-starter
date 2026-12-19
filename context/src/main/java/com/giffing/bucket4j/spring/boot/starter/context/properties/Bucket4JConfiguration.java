@@ -106,6 +106,12 @@ public class Bucket4JConfiguration implements Serializable {
     private Metrics metrics = new Metrics();
 
     /**
+     * Overrides the global ProxyManager options ({@code bucket4j.proxy}) for this filter.
+     */
+    @Valid
+    private ProxyManagerProperties proxy;
+
+    /**
      * This identifier is used for saving and retrieving configurations in the cache.
      * Setting the id is mandatory when configuration caching is enabled.
      */

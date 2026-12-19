@@ -4,6 +4,7 @@ import com.giffing.bucket4j.spring.boot.starter.autoconfigure.exception.JCacheNo
 import com.giffing.bucket4j.spring.boot.starter.core.cache.AbstractCacheResolverTemplate;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.SyncCacheResolver;
 import io.github.bucket4j.distributed.proxy.AbstractProxyManager;
+import io.github.bucket4j.distributed.proxy.AbstractProxyManagerBuilder;
 import io.github.bucket4j.grid.infinispan.Bucket4jInfinispan;
 import org.infinispan.Cache;
 import org.infinispan.functional.FunctionalMap;
@@ -38,12 +39,12 @@ public class InfinispanJCacheCacheResolver extends AbstractCacheResolverTemplate
     }
 
     @Override
-    public AbstractProxyManager<String> getProxyManager(String cacheName) {
+    protected AbstractProxyManagerBuilder<String, ? extends AbstractProxyManager<String>, ?> getProxyManagerBuilder(String cacheName) {
         Cache<String, byte[]> cache = cacheContainer.getCache(cacheName);
         if (cache == null) {
             throw new JCacheNotFoundException(cacheName);
         }
         return Bucket4jInfinispan.entryProcessorBasedBuilder(
-                FunctionalMap.create(cache.getAdvancedCache()).toReadWriteMap()).build();
+                FunctionalMap.create(cache.getAdvancedCache()).toReadWriteMap());
     }
 }
