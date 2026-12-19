@@ -29,6 +29,8 @@
         <module>cache/cache-infinispan</module>
         <module>cache/cache-ignite</module>
         <module>cache/cache-postgresql</module>
+        <module>cache/cache-mysql</module>
+        <module>cache/cache-mariadb</module>
         <!-- Starter -->
         <module>starter-aop</module>
         <module>starter-servlet</module>
@@ -141,6 +143,16 @@
                 <artifactId>cache-postgresql</artifactId>
                 <version>${project.version}</version>
             </dependency>
+            <dependency>
+                <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
+                <artifactId>cache-mysql</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
+                <artifactId>cache-mariadb</artifactId>
+                <version>${project.version}</version>
+            </dependency>
             <!-- Bucket4j Tests -->
             <dependency>
                 <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
@@ -200,6 +212,11 @@
             <dependency>
                 <groupId>com.bucket4j</groupId>
                 <artifactId>bucket4j_jdk17-postgresql</artifactId>
+                <version>${bucket4j.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.bucket4j</groupId>
+                <artifactId>bucket4j_jdk17-mysql</artifactId>
                 <version>${bucket4j.version}</version>
             </dependency>
         </dependencies>
