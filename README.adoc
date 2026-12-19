@@ -28,6 +28,7 @@ The current development version uses Spring Boot 4.2.0 and Bucket4j 8.23.0.
 * <<project_configuration>>
 ** <<bucket4j_complete_properties>>
 *** <<refill_speed>>
+*** <<max_wait_time>>
 *** <<rate_limit_strategy>>
 *** <<skip_execution_predicates>>
 *** <<cache_key_filter>>
@@ -300,6 +301,7 @@ bucket4j.filters[0].rate-limits[0].execute-predicates[0]=PATH=/hello,/world # On
 bucket4j.filters[0].rate-limits[0].execute-predicates[1]=METHOD=GET,POST # On the HTTP Method
 bucket4j.filters[0].rate-limits[0].execute-predicates[2]=QUERY=HELLO # Checks for the existence of a Query Parameter
 bucket4j.filters[0].rate-limits[0].skip-condition=1==1 # an optional SpEl expression to skip the rate limit
+bucket4j.filters[0].rate-limits[0].max-wait-time= # optional, e.g. 500ms. Waits for tokens instead of rejecting immediately
 bucket4j.filters[0].rate-limits[0].tokens-inheritance-strategy=RESET # [RESET, AS_IS, ADDITIVE, PROPORTIONALLY], defaults to RESET and is only used for dynamically updating configurations
 bucket4j.filters[0].rate-limits[0].bandwidths[0].id=bandwidthId # Optional when using tokensInheritanceStrategy.RESET or if the rate-limit only contains 1 bandwidth. The id should be unique within the rate-limit.
 bucket4j.filters[0].rate-limits[0].bandwidths[0].capacity=10
@@ -352,6 +354,22 @@ The refill period is fixed, therefore daylight saving time changes shift the ref
 `adaptive-initial-tokens` can't be combined with `initial-capacity`.
 
 You can read more about the refill speed in the https://bucket4j.com/8.1.1/toc.html#refill[official documentation].
+
+[[max_wait_time]]
+==== Max wait time
+
+By default a request is rejected immediately if no tokens are available.
+With `max-wait-time` the request waits up to the given duration for the next tokens and is only rejected if they are not available in time.
+This smooths short load peaks instead of answering them with HTTP 429.
+
+[source,properties]
+----
+bucket4j.filters[0].rate-limits[0].max-wait-time=500ms
+----
+
+Servlet filters and method annotations block the current thread while waiting.
+Webflux filters wait non-blocking on the scheduler bean `bucket4jScheduler`, which can be replaced by an own `ScheduledExecutorService` bean with the same name.
+`max-wait-time` can't be combined with `post-execute-condition`.
 
 [[rate_limit_strategy]]
 ==== Rate Limit Strategy
@@ -672,6 +690,7 @@ This section is meant to help you migrate your application to new version of thi
 * The dedicated Spring Cloud Gateway `GlobalFilter` integration was removed. `starter-webflux` provides a WebFlux `WebFilter`, not a `GlobalFilter`.
 * WebFlux with `strategy=all` now stops at the first rejected pre-check, matching Servlet.
 * Filter configurations cached with Java serialization (e.g. Hazelcast, JCache) by an older version can't be read anymore. Clear the filter configuration cache (`bucket4j.filter-config-cache-name`) on upgrade; rolling upgrades with mixed versions sharing this cache are not supported.
+* `ProxyManagerWrapper.tryConsumeAndReturnRemaining` now takes a single `ConsumeRequest` parameter. Only affects custom `CacheResolver` implementations which don't extend `AbstractCacheResolverTemplate`.
 
 ==== Spring Boot Starter Bucket4j 0.14
 

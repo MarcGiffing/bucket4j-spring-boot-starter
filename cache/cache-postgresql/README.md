@@ -39,13 +39,15 @@ Create the table with the following SQL:
 
 ```sql
 CREATE TABLE IF NOT EXISTS bucket (
-    id VARCHAR(20) PRIMARY KEY,
+    id VARCHAR(255) PRIMARY KEY,
     state BYTEA,
     expires_at BIGINT,
     explicit_lock BIGINT);
 
 CREATE INDEX IF NOT EXISTS idx_bucket4j_id ON bucket(id);
 ```
+
+The `id` column stores the evaluated cache key (e.g. an IPv6 address or a user id). Choose its length large enough for your keys, otherwise requests with longer keys fail.
 
 ### Removing expired buckets
 

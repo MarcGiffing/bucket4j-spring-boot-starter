@@ -6,6 +6,7 @@ import com.giffing.bucket4j.spring.boot.starter.context.metrics.MetricBucketList
 import com.giffing.bucket4j.spring.boot.starter.context.metrics.MetricHandler;
 import com.giffing.bucket4j.spring.boot.starter.context.metrics.MetricTagResult;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.*;
+import com.giffing.bucket4j.spring.boot.starter.core.cache.ConsumeRequest;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.ProxyManagerWrapper;
 import com.giffing.bucket4j.spring.boot.starter.core.exception.ExecutePredicateInstantiationException;
 import io.github.bucket4j.Bandwidth;
@@ -21,6 +22,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
@@ -38,6 +40,16 @@ public class RateLimitService {
      */
     @Setter(AccessLevel.PACKAGE)
     private Clock clock = Clock.systemUTC();
+
+    /**
+     * Provides the scheduler which is used to wait non-blocking for tokens ({@link RateLimit#getMaxWaitTime()})
+     * in asynchronous mode. It's only requested if needed.
+     */
+    @Setter
+    @NonNull
+    private Supplier<ScheduledExecutorService> maxWaitScheduler = () -> {
+        throw new IllegalStateException("No ScheduledExecutorService for max-wait-time configured");
+    };
 
     @Builder
     @Data
@@ -137,17 +149,19 @@ public class RateLimitService {
 
         var key = keyFunction.apply(rlToUse, expressionParams);
         var metricBucketListener = createMetricListener(cacheName, metrics, metricHandlers, expressionParams);
-        log.debug("try-and-consume;key:{};tokens:{}", key, rlToUse.getNumTokens());
+        // waiting is only possible on the consumption of the pre check without estimation (validated by @ValidMaxWaitTime)
+        var maxWaitTime = isEstimation || postCheck ? null : rlToUse.getMaxWaitTime();
+        log.debug("try-and-consume;key:{};tokens:{};maxWaitTime:{}", key, rlToUse.getNumTokens(), maxWaitTime);
+        var request = ConsumeRequest.builder()
+                .key(key)
+                .bucket(new ConsumeRequest.BucketDefinition(bucketConfiguration, configVersion, rlToUse.getTokensInheritanceStrategy()))
+                .numTokens(rlToUse.getNumTokens())
+                .estimation(isEstimation)
+                .maxWait(maxWaitTime != null ? new ConsumeRequest.MaxWait(maxWaitTime, maxWaitScheduler) : null)
+                .metricBucketListener(metricBucketListener)
+                .build();
         try {
-            rateLimitResultWrapper = proxyWrapper.tryConsumeAndReturnRemaining(
-                    key,
-                    rlToUse.getNumTokens(),
-                    isEstimation,
-                    bucketConfiguration,
-                    metricBucketListener,
-                    configVersion,
-                    rlToUse.getTokensInheritanceStrategy()
-            );
+            rateLimitResultWrapper = proxyWrapper.tryConsumeAndReturnRemaining(request);
         } catch (RuntimeException e) {
             var fallback = handleCacheError(rateLimitConfig, metricBucketListener, postCheck, e);
             return fallback.isSkipped() ? null : new RateLimitResultWrapper(fallback);

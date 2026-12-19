@@ -3,6 +3,7 @@ package com.giffing.bucket4j.spring.boot.starter.context.properties;
 import com.giffing.bucket4j.spring.boot.starter.context.ExecutePredicateDefinition;
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimitOverride;
 import com.giffing.bucket4j.spring.boot.starter.context.constraintvalidations.ValidBandWidthIds;
+import com.giffing.bucket4j.spring.boot.starter.context.constraintvalidations.ValidMaxWaitTime;
 import io.github.bucket4j.TokensInheritanceStrategy;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
@@ -12,6 +13,7 @@ import jakarta.validation.constraints.NotNull;
 import lombok.*;
 
 import java.io.Serializable;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -20,6 +22,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor(access = AccessLevel.PACKAGE)
 @ValidBandWidthIds
+@ValidMaxWaitTime
 public class RateLimit implements Serializable {
 
     /**
@@ -74,6 +77,12 @@ public class RateLimit implements Serializable {
     @NotNull
     @Builder.Default
     private TokensInheritanceStrategy tokensInheritanceStrategy = TokensInheritanceStrategy.RESET;
+
+    /**
+     * The maximum time a request waits for the required tokens before it is rejected.
+     * If null the request is rejected immediately. Can't be combined with {@link #postExecuteCondition}.
+     */
+    private Duration maxWaitTime;
 
     public RateLimit copy() {
         return toBuilder()

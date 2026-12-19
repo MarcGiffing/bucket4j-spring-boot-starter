@@ -8,6 +8,7 @@ import org.junit.platform.suite.api.Suite;
         ServletRateLimitTest.class,
         GreadyRefillSpeedTest.class,
         IntervalRefillSpeedTest.class,
+        MaxWaitTimeTest.class,
         PostExecuteConditionTest.class,
         EmptyHttpResponseTest.class,
         ChangeResponseHttpStatusCodeTest.class,

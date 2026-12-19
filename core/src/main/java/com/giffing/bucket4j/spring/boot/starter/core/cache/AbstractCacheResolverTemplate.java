@@ -2,10 +2,12 @@ package com.giffing.bucket4j.spring.boot.starter.core.cache;
 
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimitResult;
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimitResultWrapper;
-import com.giffing.bucket4j.spring.boot.starter.context.metrics.MetricBucketListener;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.ProxyManagerProperties;
 import com.giffing.bucket4j.spring.boot.starter.core.exception.ProxyManagerConfigurationException;
-import io.github.bucket4j.*;
+import io.github.bucket4j.Bucket;
+import io.github.bucket4j.ConsumptionProbe;
+import io.github.bucket4j.EstimationProbe;
+import io.github.bucket4j.VerboseResult;
 import io.github.bucket4j.distributed.AsyncBucketProxy;
 import io.github.bucket4j.distributed.ExpirationAfterWriteStrategy;
 import io.github.bucket4j.distributed.proxy.AbstractProxyManager;
@@ -35,31 +37,47 @@ public abstract class AbstractCacheResolverTemplate<T> {
         AbstractProxyManager<T> proxyManager = proxyManagers.computeIfAbsent(
                 new ProxyManagerKey(cacheName, effectiveProperties),
                 key -> createProxyManager(cacheName, effectiveProperties));
-        return (key, numTokens, estimate, bucketConfiguration, metricsListener, version, replaceStrategy) -> {
+        return request -> consume(proxyManager, request);
+    }
 
-            if (isAsync()) {
-                CompletableFuture<RateLimitResult> result;
-                try {
-                    AsyncBucketProxy bucket = getAsyncBucketProxy(key, bucketConfiguration, metricsListener, version, replaceStrategy, proxyManager);
-                    if (estimate) {
-                        result = getAsyncEstimatedRateLimit(key, numTokens, estimate, bucket);
-                    } else {
-                        result = getAsyncRateLimit(numTokens, bucket);
-                    }
-                } catch (RuntimeException e) {
-                    result = CompletableFuture.failedFuture(e);
-                }
-                return new RateLimitResultWrapper(result);
-            } else {
-                Bucket bucket = getSyncBucket(key, bucketConfiguration, metricsListener, version, replaceStrategy, proxyManager);
-                log.debug("execute-rate-limit;sync:{};key:{};numTokens:{};estimate:{}", false, key, numTokens, estimate);
-                if (estimate) {
-                    return getSyncEstimatedRateLimit(numTokens, bucket);
+    private RateLimitResultWrapper consume(AbstractProxyManager<T> proxyManager, ConsumeRequest request) {
+        var numTokens = request.numTokens();
+        var maxWait = request.maxWait();
+        log.debug("execute-rate-limit;async:{};key:{};numTokens:{};estimate:{};maxWait:{}",
+                isAsync(), request.key(), numTokens, request.estimation(), maxWait);
+        if (isAsync()) {
+            CompletableFuture<RateLimitResult> result;
+            try {
+                AsyncBucketProxy bucket = getAsyncBucketProxy(request, proxyManager);
+                if (maxWait != null) {
+                    result = bucket.asScheduler().asVerbose()
+                            .tryConsume(numTokens, maxWait.duration(), maxWait.scheduler().get())
+                            .thenApply(verboseResult -> mapToRateLimitResult(verboseResult, numTokens));
+                } else if (request.estimation()) {
+                    result = getAsyncEstimatedRateLimit(numTokens, bucket);
                 } else {
-                    return getSyncRateLimit(numTokens, bucket);
+                    result = getAsyncRateLimit(numTokens, bucket);
                 }
+                // the future is completed by an I/O thread of the cache client (e.g. Lettuce event loop) or by the
+                // max-wait scheduler. The completion is moved to another thread to prevent the downstream processing
+                // (e.g. the WebFlux handler) from blocking these threads. Unlike thenApplyAsync, whenCompleteAsync also
+                // moves failures. Callbacks attached after completion run on the attaching (request) thread, as usual.
+                result = result.whenCompleteAsync((rateLimitResult, throwable) -> {
+                });
+            } catch (RuntimeException e) {
+                result = CompletableFuture.failedFuture(e);
             }
-        };
+            return new RateLimitResultWrapper(result);
+        } else {
+            Bucket bucket = getSyncBucket(request, proxyManager);
+            if (maxWait != null) {
+                return getSyncRateLimitWithWait(numTokens, bucket, maxWait.duration());
+            } else if (request.estimation()) {
+                return getSyncEstimatedRateLimit(numTokens, bucket);
+            } else {
+                return getSyncRateLimit(numTokens, bucket);
+            }
+        }
     }
 
     public abstract T castStringToCacheKey(String key);
@@ -157,6 +175,17 @@ public abstract class AbstractCacheResolverTemplate<T> {
     private record ProxyManagerKey(String cacheName, ProxyManagerProperties properties) {
     }
 
+    private RateLimitResultWrapper getSyncRateLimitWithWait(Integer numTokens, Bucket bucket, Duration maxWaitTime) {
+        try {
+            var verboseResult = bucket.asBlocking().asVerbose().tryConsume(numTokens, maxWaitTime);
+            return new RateLimitResultWrapper(mapToRateLimitResult(verboseResult, numTokens));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            log.debug("max-wait-time-interrupted");
+            return new RateLimitResultWrapper(RateLimitResult.rejectedResult());
+        }
+    }
+
     private RateLimitResultWrapper getSyncRateLimit(Integer numTokens, Bucket bucket) {
         log.debug("consume-token {}; available {}", numTokens, bucket.getAvailableTokens());
         var consumptionProbe = bucket.tryConsumeAndReturnRemaining(numTokens);
@@ -188,11 +217,10 @@ public abstract class AbstractCacheResolverTemplate<T> {
         return result;
     }
 
-    private CompletableFuture<RateLimitResult> getAsyncEstimatedRateLimit(String key, Integer numTokens, boolean estimate, AsyncBucketProxy bucket) {
+    private CompletableFuture<RateLimitResult> getAsyncEstimatedRateLimit(Integer numTokens, AsyncBucketProxy bucket) {
         CompletableFuture<RateLimitResult> result;
         result = bucket.estimateAbilityToConsume(numTokens)
                 .thenCompose(ecp -> {
-                    log.debug("execute-rate-limit;sync:{};key:{};numTokens:{};estimate:{}", true, key, numTokens, estimate);
                     if (ecp.canBeConsumed()) {
                         log.debug("estimation-can-consume no token taken");
                         return CompletableFuture.completedFuture(mapToRateLimitResult(ecp));
@@ -205,20 +233,22 @@ public abstract class AbstractCacheResolverTemplate<T> {
         return result;
     }
 
-    private Bucket getSyncBucket(String key, BucketConfiguration bucketConfiguration, MetricBucketListener metricsListener, long version, TokensInheritanceStrategy replaceStrategy, AbstractProxyManager<T> proxyManager) {
+    private Bucket getSyncBucket(ConsumeRequest request, AbstractProxyManager<T> proxyManager) {
+        var definition = request.bucket();
         return proxyManager
                 .builder()
-                .withImplicitConfigurationReplacement(version, replaceStrategy)
-                .build(castStringToCacheKey(key), () -> bucketConfiguration)
-                .toListenable(metricsListener);
+                .withImplicitConfigurationReplacement(definition.configVersion(), definition.tokensInheritanceStrategy())
+                .build(castStringToCacheKey(request.key()), definition::configuration)
+                .toListenable(request.metricBucketListener());
     }
 
-    private AsyncBucketProxy getAsyncBucketProxy(String key, BucketConfiguration bucketConfiguration, MetricBucketListener metricsListener, long version, TokensInheritanceStrategy replaceStrategy, AbstractProxyManager<T> proxyManager) {
+    private AsyncBucketProxy getAsyncBucketProxy(ConsumeRequest request, AbstractProxyManager<T> proxyManager) {
+        var definition = request.bucket();
         return proxyManager.asAsync()
                 .builder()
-                .withImplicitConfigurationReplacement(version, replaceStrategy)
-                .build(castStringToCacheKey(key), () -> CompletableFuture.completedFuture(bucketConfiguration))
-                .toListenable(metricsListener);
+                .withImplicitConfigurationReplacement(definition.configVersion(), definition.tokensInheritanceStrategy())
+                .build(castStringToCacheKey(request.key()), () -> CompletableFuture.completedFuture(definition.configuration()))
+                .toListenable(request.metricBucketListener());
     }
 
     private RateLimitResult mapToRateLimitResult(EstimationProbe estimatedConsumptionProbe) {
@@ -229,6 +259,27 @@ public abstract class AbstractCacheResolverTemplate<T> {
                 .remainingTokens(estimatedConsumptionProbe.getRemainingTokens())
                 .nanosToWaitForReset(0)
                 .nanosToWaitForRefill(estimatedConsumptionProbe.getNanosToWaitForRefill())
+                .build();
+    }
+
+    /**
+     * Maps the result of a consumption with max wait time. The state contains the reserved tokens and is
+     * calculated before waiting, therefore the available tokens can be negative and the reset time is
+     * reduced by the waiting time.
+     */
+    private RateLimitResult mapToRateLimitResult(VerboseResult<Boolean> verboseResult, long numTokens) {
+        var state = verboseResult.getState();
+        var operationTimeNanos = verboseResult.getOperationTimeNanos();
+        boolean consumed = verboseResult.getValue();
+        // time until the reserved (negative) tokens are refilled which is the time the consumption has waited
+        long waitedNanos = consumed ? state.calculateDelayNanosAfterWillBePossibleToConsume(0, operationTimeNanos, false) : 0;
+        return RateLimitResult
+                .builder()
+                .estimation(false)
+                .consumed(consumed)
+                .remainingTokens(Math.max(0, state.getAvailableTokens()))
+                .nanosToWaitForReset(Math.max(0, state.calculateFullRefillingTime(operationTimeNanos) - waitedNanos))
+                .nanosToWaitForRefill(consumed ? 0 : state.calculateDelayNanosAfterWillBePossibleToConsume(numTokens, operationTimeNanos, false))
                 .build();
     }
 

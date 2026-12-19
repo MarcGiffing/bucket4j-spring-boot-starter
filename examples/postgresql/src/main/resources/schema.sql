@@ -1,5 +1,5 @@
 CREATE TABLE IF NOT EXISTS bucket (
-        id VARCHAR(20) PRIMARY KEY,
+        id VARCHAR(255) PRIMARY KEY,
         state BYTEA,
          expires_at BIGINT,
          explicit_lock BIGINT);
