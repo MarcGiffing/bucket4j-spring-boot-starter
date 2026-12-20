@@ -21,6 +21,7 @@ The project uses Spring Boot 4.2.0 and Bucket4j 8.23.0.
 
 * <<configuration>>
 * <<introduction>>
+** <<quickstart>>
 ** <<introduction_filter>>
 ** <<introduction_method>>
 * <<project_configuration>>
@@ -66,6 +67,88 @@ The project offers several features, some utilizing Spring's Expression Language
 * Post-token consumption actions based on filter/method results
 
 You have two options for rate limit configuration: adding a filter for incoming web requests or applying fine-grained control at the method level.
+
+[[quickstart]]
+=== Quickstart: Servlet with Caffeine
+
+Start with a Spring Boot 4.2 application using Java 17 or later. Add the following property and dependencies
+to the corresponding sections of its `pom.xml`, replacing `YOUR_VERSION` with a project version from
+https://central.sonatype.com/namespace/com.giffing.bucket4j.spring.boot.starter[Maven Central]:
+
+[source,xml]
+----
+<properties>
+    <bucket4j-spring-boot-starter.version>YOUR_VERSION</bucket4j-spring-boot-starter.version>
+</properties>
+
+<dependencies>
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-webmvc</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-validation</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
+        <artifactId>starter-servlet</artifactId>
+        <version>${bucket4j-spring-boot-starter.version}</version>
+    </dependency>
+    <dependency>
+        <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
+        <artifactId>cache-caffeine</artifactId>
+        <version>${bucket4j-spring-boot-starter.version}</version>
+    </dependency>
+</dependencies>
+----
+
+Add the following to `src/main/resources/application.yml`:
+
+[source,yaml]
+----
+bucket4j:
+  cache-to-use: caffeine
+  filters:
+    - cache-name: buckets
+      url: ^/hello$
+      rate-limits:
+        - cache-key: getRemoteAddr()
+          bandwidths:
+            - capacity: 1
+              time: 1
+              unit: minutes
+              refill-speed: interval
+----
+
+Add this controller in a package scanned by your Spring Boot application:
+
+[source,java]
+----
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+class HelloController {
+    @GetMapping("/hello")
+    String hello() {
+        return "Hello, world!";
+    }
+}
+----
+
+Start the application and send two requests within one minute:
+
+[source,bash]
+----
+curl -i http://localhost:8080/hello
+curl -i http://localhost:8080/hello
+----
+
+The first request returns `200 OK` and `Hello, world!`; the second returns `429 Too Many Requests`
+with `{ "message": "Too many requests!" }`. The limit applies per remote IP address.
+The Caffeine cache is local to each application instance and has no size limit or expiration by default.
+See <<overview_cache_autoconfiguration>> for other caches and <<bucket_expiration>> for expiration options.
 
 [[introduction_filter]]
 === Use Filter for rate limiting
