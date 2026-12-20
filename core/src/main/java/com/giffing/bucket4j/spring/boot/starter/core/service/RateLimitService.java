@@ -131,7 +131,7 @@ public class RateLimitService {
                             if (performSkipRateLimitCheck(effective, executionPredicate, skipPredicate, params)) {
                                 return Mono.empty();
                             }
-                            return reactiveKey(rateLimitConfig.getReactiveKeyUrl(), effective, params)
+                            return ReactiveKeySupport.key(expressionService, rateLimitConfig.getReactiveKeyUrl(), effective, params)
                                     .flatMap(key -> Mono.justOrEmpty(withPolicies(
                                             tryConsume(rateLimitConfig, params, effective,
                                                     effective.getPostExecuteCondition() != null, bucketConfiguration, false, key),
@@ -176,7 +176,7 @@ public class RateLimitService {
                                 if (performPostSkipRateLimitCheck(effective, executionPredicate, skipPredicate, params, response)) {
                                     return Mono.empty();
                                 }
-                                return reactiveKey(rateLimitConfig.getReactiveKeyUrl(), effective, params)
+                                return ReactiveKeySupport.key(expressionService, rateLimitConfig.getReactiveKeyUrl(), effective, params)
                                         .flatMap(key -> Mono.justOrEmpty(tryConsume(rateLimitConfig, params, effective,
                                                 false, bucketConfiguration, true, key)));
                             });
@@ -252,12 +252,6 @@ public class RateLimitService {
             }
         }
         return rateLimitResultWrapper;
-    }
-
-    private <R> Mono<String> reactiveKey(String url, RateLimit rateLimit, ExpressionParams<R> params) {
-        return expressionService.parseReactiveString(rateLimit.getCacheKey(), params)
-                .defaultIfEmpty("null")
-                .map(value -> url + "-" + value);
     }
 
     /**

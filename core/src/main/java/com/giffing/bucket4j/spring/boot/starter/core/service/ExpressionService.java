@@ -8,7 +8,6 @@ import org.springframework.context.expression.BeanFactoryResolver;
 import org.springframework.expression.ExpressionParser;
 import org.springframework.expression.spel.support.StandardEvaluationContext;
 import org.springframework.core.convert.TypeDescriptor;
-import reactor.core.publisher.Mono;
 
 import java.util.Map;
 
@@ -31,17 +30,13 @@ public class ExpressionService {
         return result;
     }
 
-    public <R> Mono<String> parseReactiveString(String expression, ExpressionParams<R> params) {
-        return Mono.defer(() -> {
-            var context = getContext(params.getParams());
-            var value = expressionParser.parseExpression(expression).getValue(context, params.getRootObject());
-            if (value instanceof Mono<?> mono) {
-                return mono.map(item -> (String) context.getTypeConverter().convertValue(
-                        item, TypeDescriptor.forObject(item), TypeDescriptor.valueOf(String.class)));
-            }
-            return Mono.justOrEmpty((String) context.getTypeConverter().convertValue(
-                    value, TypeDescriptor.forObject(value), TypeDescriptor.valueOf(String.class)));
-        });
+    public <R> Object parseValue(String expression, ExpressionParams<R> params) {
+        return expressionParser.parseExpression(expression).getValue(getContext(params.getParams()), params.getRootObject());
+    }
+
+    public String convertToString(Object value) {
+        return (String) getContext(Map.of()).getTypeConverter().convertValue(
+                value, TypeDescriptor.forObject(value), TypeDescriptor.valueOf(String.class));
     }
 
     public <R> Boolean parseBoolean(String expression, ExpressionParams<R> params) {

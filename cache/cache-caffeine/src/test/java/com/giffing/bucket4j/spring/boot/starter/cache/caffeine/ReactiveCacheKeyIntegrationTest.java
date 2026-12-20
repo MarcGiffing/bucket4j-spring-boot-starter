@@ -46,7 +46,14 @@ import static org.assertj.core.api.Assertions.assertThat;
         "bucket4j.filters[2].rate-limits[0].skip-condition=true",
         "bucket4j.filters[2].rate-limits[0].bandwidths[0].capacity=1",
         "bucket4j.filters[2].rate-limits[0].bandwidths[0].time=1",
-        "bucket4j.filters[2].rate-limits[0].bandwidths[0].unit=minutes"
+        "bucket4j.filters[2].rate-limits[0].bandwidths[0].unit=minutes",
+        "bucket4j.filters[3].filter-method=webflux",
+        "bucket4j.filters[3].cache-name=buckets",
+        "bucket4j.filters[3].url=/failure",
+        "bucket4j.filters[3].rate-limits[0].cache-key=@keyService.failure()",
+        "bucket4j.filters[3].rate-limits[0].bandwidths[0].capacity=1",
+        "bucket4j.filters[3].rate-limits[0].bandwidths[0].time=1",
+        "bucket4j.filters[3].rate-limits[0].bandwidths[0].unit=minutes"
 })
 class ReactiveCacheKeyIntegrationTest {
 
@@ -74,6 +81,11 @@ class ReactiveCacheKeyIntegrationTest {
     @Test
     void should_not_resolve_key_when_check_is_skipped() throws Exception {
         assertThat(request("/skip", "alice")).isEqualTo(200);
+    }
+
+    @Test
+    void should_propagate_reactive_key_errors() throws Exception {
+        assertThat(request("/failure", "alice")).isEqualTo(500);
     }
 
     private int request(String path, String user) throws Exception {
@@ -115,7 +127,7 @@ class ReactiveCacheKeyIntegrationTest {
 
     @RestController
     static class TestController {
-        @GetMapping({"/before", "/after", "/skip"})
+        @GetMapping({"/before", "/after", "/skip", "/failure"})
         String test() {
             return "ok";
         }
