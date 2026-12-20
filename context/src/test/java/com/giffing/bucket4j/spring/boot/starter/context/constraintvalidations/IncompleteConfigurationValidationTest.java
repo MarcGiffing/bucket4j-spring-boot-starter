@@ -2,18 +2,8 @@ package com.giffing.bucket4j.spring.boot.starter.context.constraintvalidations;
 
 import com.giffing.bucket4j.spring.boot.starter.context.ExecutePredicateDefinition;
 import com.giffing.bucket4j.spring.boot.starter.context.FilterMethod;
-import com.giffing.bucket4j.spring.boot.starter.context.properties.BandWidth;
-import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JBootProperties;
-import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JConfiguration;
-import com.giffing.bucket4j.spring.boot.starter.context.properties.MethodProperties;
-import com.giffing.bucket4j.spring.boot.starter.context.properties.MetricTag;
-import com.giffing.bucket4j.spring.boot.starter.context.properties.Metrics;
-import com.giffing.bucket4j.spring.boot.starter.context.properties.RateLimit;
-import jakarta.validation.ConstraintValidator;
-import jakarta.validation.ConstraintValidatorFactory;
-import jakarta.validation.Validation;
-import jakarta.validation.Validator;
-import jakarta.validation.ValidatorFactory;
+import com.giffing.bucket4j.spring.boot.starter.context.properties.*;
+import jakarta.validation.*;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -117,7 +107,7 @@ class IncompleteConfigurationValidationTest {
     @Test
     void nullFilterListsAndElementsReportViolationsWhenCachingEnabled() {
         var properties = new Bucket4JBootProperties();
-        properties.setFilterConfigCachingEnabled(true);
+        properties.getFilterConfigurationCache().setEnabled(true);
         properties.setFilters(null);
         assertThat(validator.validate(properties)).extracting(v -> v.getPropertyPath().toString())
                 .contains("filters");
@@ -132,7 +122,7 @@ class IncompleteConfigurationValidationTest {
         var filter = new Bucket4JConfiguration();
         filter.setRateLimits(List.of(validRateLimit()));
         var properties = new Bucket4JBootProperties();
-        properties.setFilterConfigCachingEnabled(true);
+        properties.getFilterConfigurationCache().setEnabled(true);
         properties.setFilters(Arrays.asList(null, filter));
 
         assertThat(validator.validate(properties)).extracting(v -> v.getPropertyPath().toString())

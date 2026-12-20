@@ -39,7 +39,7 @@ public class JCacheBucket4jConfiguration {
 
     public JCacheBucket4jConfiguration(CacheManager cacheManager, Bucket4JBootProperties properties) {
         this.cacheManager = cacheManager;
-        this.configCacheName = properties.getFilterConfigCacheName();
+        this.configCacheName = properties.getFilterConfigurationCache().getName();
     }
 
     @Bean

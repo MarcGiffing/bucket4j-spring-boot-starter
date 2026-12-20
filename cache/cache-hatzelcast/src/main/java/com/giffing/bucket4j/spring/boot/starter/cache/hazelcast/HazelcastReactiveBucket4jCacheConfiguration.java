@@ -42,7 +42,7 @@ public class HazelcastReactiveBucket4jCacheConfiguration {
 
     public HazelcastReactiveBucket4jCacheConfiguration(HazelcastInstance hazelcastInstance, Bucket4JBootProperties properties) {
         this.hazelcastInstance = hazelcastInstance;
-        this.configCacheName = properties.getFilterConfigCacheName();
+        this.configCacheName = properties.getFilterConfigurationCache().getName();
     }
 
     @Bean

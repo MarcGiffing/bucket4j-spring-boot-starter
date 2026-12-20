@@ -29,7 +29,7 @@ import static org.awaitility.Awaitility.await;
 @SpringBootTest(classes = CaffeineServletIntegrationTest.TestApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "bucket4j.cache-provider=caffeine",
-        "bucket4j.filter-config-caching-enabled=true",
+        "bucket4j.filter-configuration-cache.enabled=true",
         "bucket4j.filters[0].id=test-filter",
         "bucket4j.filters[0].cache-name=buckets",
         "bucket4j.filters[0].url=/test",

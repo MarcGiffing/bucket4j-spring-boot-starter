@@ -96,7 +96,7 @@ public class Bucket4JAutoConfigurationServletFilter
                 .getFilters()
                 .stream()
                 .filter(filter -> StringUtils.hasText(filter.getUrl()) && filter.getFilterMethod().equals(FilterMethod.SERVLET))
-                .map(filter -> properties.isFilterConfigCachingEnabled() ? filterConfigurationSupport.getOrUpdateConfigurationFromCache(filter) : filter)
+                .map(filter -> properties.getFilterConfigurationCache().isEnabled() ? filterConfigurationSupport.getOrUpdateConfigurationFromCache(filter) : filter)
                 .forEach(filter -> {
                     filterConfigurationSupport.setDefaults(properties, filter);
                     filterCount.incrementAndGet();

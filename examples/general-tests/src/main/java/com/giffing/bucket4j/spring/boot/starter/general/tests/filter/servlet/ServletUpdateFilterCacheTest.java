@@ -35,8 +35,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "bucket4j.enabled=true",
-        "bucket4j.filter-config-cache-name=filterConfigCache",
-        "bucket4j.filter-config-caching-enabled=true",
+        "bucket4j.filter-configuration-cache.name=filterConfigCache",
+        "bucket4j.filter-configuration-cache.enabled=true",
         "bucket4j.filters[0].cache-name=buckets",
         "bucket4j.filters[0].id=filter1",
         "bucket4j.filters[0].rate-limits[0].bandwidths[0].capacity=5",
@@ -56,8 +56,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "bucket4j.filters[2].rate-limits[0].bandwidths[0].unit=seconds",
         "bucket4j.filters[2].rate-limits[0].post-execute-condition=getStatus() eq 401",
         "bucket4j.filters[2].url=^(/secure).*",
-        "bucket4j.filter-config-caching-enabled=true",
-        "bucket4j.filter-config-cache-name=filterConfigCache"
+        "bucket4j.filter-configuration-cache.enabled=true",
+        "bucket4j.filter-configuration-cache.name=filterConfigCache"
 })
 @AutoConfigureMockMvc
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)

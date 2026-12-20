@@ -36,7 +36,7 @@ public class InfinispanBucket4jCacheConfiguration {
 
     public InfinispanBucket4jCacheConfiguration(CacheContainer cacheContainer, Bucket4JBootProperties properties) {
         this.cacheContainer = cacheContainer;
-        this.configCacheName = properties.getFilterConfigCacheName();
+        this.configCacheName = properties.getFilterConfigurationCache().getName();
     }
 
     @Bean

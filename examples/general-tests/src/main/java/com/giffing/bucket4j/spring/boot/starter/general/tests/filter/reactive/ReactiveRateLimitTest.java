@@ -23,8 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 @SpringBootTest(properties = {
-        "bucket4j.filter-config-cache-name=filterConfigCache",
-        "bucket4j.filter-config-caching-enabled=true",
+        "bucket4j.filter-configuration-cache.name=filterConfigCache",
+        "bucket4j.filter-configuration-cache.enabled=true",
         "bucket4j.filters[0].cache-name=buckets",
         "bucket4j.filters[0].id=filter1",
         "bucket4j.filters[0].filter-method=webflux",

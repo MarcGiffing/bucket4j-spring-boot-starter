@@ -19,7 +19,7 @@ import java.lang.annotation.Target;
  */
 @Retention(RetentionPolicy.RUNTIME)
 @Target({ ElementType.TYPE, ElementType.METHOD })
-@Conditional(RejectLegacyCacheToUsePropertyCondition.class)
+@Conditional(RejectLegacyBucket4jPropertiesCondition.class)
 @ConditionalOnProperty(prefix = Bucket4JBootProperties.PROPERTY_PREFIX, name = "cache-provider", matchIfMissing = true)
 public @interface ConditionalOnCache {
 

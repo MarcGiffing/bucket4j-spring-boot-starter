@@ -12,11 +12,11 @@ import java.lang.annotation.Target;
 /**
  * {@link Conditional @Conditional} that matches under the following conditions.
  * <ul>
- *     <li>The 'bucket4j.filter-config-caching-enabled' is set to true}.</li>
+ *     <li>The 'bucket4j.filter-configuration-cache.enabled' is set to true}.</li>
  * </ul>
  */
 @Retention(RetentionPolicy.RUNTIME)
 @Target({ElementType.TYPE, ElementType.METHOD})
-@ConditionalOnProperty(prefix = Bucket4JBootProperties.PROPERTY_PREFIX, name = "filter-config-caching-enabled", havingValue = "true")
+@ConditionalOnProperty(prefix = Bucket4JBootProperties.PROPERTY_PREFIX, name = "filter-configuration-cache.enabled", havingValue = "true")
 public @interface ConditionalOnFilterConfigCacheEnabled {
 }

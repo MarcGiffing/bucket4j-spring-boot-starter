@@ -35,7 +35,7 @@ public class IgniteBucket4jCacheConfiguration {
 
     public IgniteBucket4jCacheConfiguration(Ignite ignite, Bucket4JBootProperties properties) {
         this.ignite = ignite;
-        this.configCacheName = properties.getFilterConfigCacheName();
+        this.configCacheName = properties.getFilterConfigurationCache().getName();
     }
 
     @Bean

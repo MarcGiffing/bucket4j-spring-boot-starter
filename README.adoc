@@ -378,8 +378,8 @@ Uncomment optional properties and supply values where needed.
 ----
 # Configuration caching stores filter configurations in the named cache (default: filterConfigCache)
 # and requires a unique filter ID for each filter
-bucket4j.filter-config-caching-enabled=true
-bucket4j.filter-config-cache-name=filterConfigCache
+bucket4j.filter-configuration-cache.enabled=true
+bucket4j.filter-configuration-cache.name=filterConfigCache
 bucket4j.filters[0].id=filter1
 # Major version: 1 to 92 million; minor version: 1 to 99 billion
 # The minor version can be used for internal runtime updates
@@ -711,8 +711,8 @@ In order to dynamically update rate limits, it is required to enable caching for
 
 [source,properties]
 ----
-bucket4j.filter-config-caching-enabled=true
-bucket4j.filter-config-cache-name=filterConfigCache
+bucket4j.filter-configuration-cache.enabled=true
+bucket4j.filter-configuration-cache.name=filterConfigCache
 ----
 
 ===== Filter properties
@@ -833,10 +833,11 @@ This section is meant to help you migrate your application to new version of thi
 * Introduces a restructured Maven module architecture that requires explicit definition of dependencies for different use cases.
 * The dedicated Spring Cloud Gateway `GlobalFilter` integration was removed. `starter-webflux` provides a WebFlux `WebFilter`, not a `GlobalFilter`.
 * WebFlux with `strategy=all` now stops at the first rejected pre-check, matching Servlet.
-* Filter configurations cached with Java serialization (e.g. Hazelcast, JCache) by an older version can't be read anymore. Clear the filter configuration cache (`bucket4j.filter-config-cache-name`) on upgrade; rolling upgrades with mixed versions sharing this cache are not supported.
+* Filter configurations cached with Java serialization (e.g. Hazelcast, JCache) by an older version can't be read anymore. Clear the filter configuration cache (`bucket4j.filter-configuration-cache.name`) on upgrade; rolling upgrades with mixed versions sharing this cache are not supported.
 * `ProxyManagerWrapper.tryConsumeAndReturnRemaining` now takes a single `ConsumeRequest` parameter. Only affects custom `CacheResolver` implementations which don't extend `AbstractCacheResolverTemplate`.
 * Rejected requests now contain the standard `Retry-After` header. WebFlux now also sets `X-Rate-Limit-Retry-After-Seconds` like Servlet. Use `header-style=none` or `hide-http-response-headers=true` to suppress them.
 * Renamed `bucket4j.cache-to-use` to `bucket4j.cache-provider`. Update the property in your application configuration; startup now fails if the old name is present. The corresponding Java accessors are renamed from `getCacheToUse()` to `getCacheProvider()` on `Bucket4JBootProperties` and `NoCacheConfiguredException`.
+* Grouped `bucket4j.filter-config-caching-enabled` and `bucket4j.filter-config-cache-name` under `bucket4j.filter-configuration-cache.enabled` and `bucket4j.filter-configuration-cache.name`. Update both properties; startup fails if either old property is present. The Java accessors are now `getFilterConfigurationCache().isEnabled()` and `getFilterConfigurationCache().getName()`.
 
 ==== Spring Boot Starter Bucket4j 0.14
 

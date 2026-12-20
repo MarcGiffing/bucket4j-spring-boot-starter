@@ -30,7 +30,7 @@ import static org.awaitility.Awaitility.await;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.main.web-application-type=reactive",
         "bucket4j.cache-provider=caffeine",
-        "bucket4j.filter-config-caching-enabled=true",
+        "bucket4j.filter-configuration-cache.enabled=true",
         "bucket4j.filters[0].id=webflux-filter",
         "bucket4j.filters[0].filter-method=webflux",
         "bucket4j.filters[0].cache-name=buckets",

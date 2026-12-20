@@ -40,7 +40,7 @@ public class RedissonBucket4jConfiguration {
 
     public RedissonBucket4jConfiguration(CommandAsyncExecutor commandExecutor, Bucket4JBootProperties properties) {
         this.commandExecutor = commandExecutor;
-        this.configCacheName = properties.getFilterConfigCacheName();
+        this.configCacheName = properties.getFilterConfigurationCache().getName();
 
         Config config = new Config(commandExecutor.getServiceManager().getCfg());
         config.useSingleServer()

@@ -1,5 +1,6 @@
 package com.giffing.bucket4j.spring.boot.starter.cache.caffeine;
 
+import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JBootProperties;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.AsyncCacheResolver;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.CacheManager;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.SyncCacheResolver;
@@ -30,8 +31,14 @@ class CaffeineBucket4jConfigurationTest {
 
     @Test
     void should_create_config_cache_only_when_enabled() {
-        contextRunner.withPropertyValues("bucket4j.cache-provider=caffeine", "bucket4j.filter-config-caching-enabled=true")
-                .run(context -> assertThat(context).hasSingleBean(CacheManager.class));
+        contextRunner.withPropertyValues("bucket4j.cache-provider=caffeine",
+                        "bucket4j.filter-configuration-cache.enabled=true",
+                        "bucket4j.filter-configuration-cache.name=customConfigCache")
+                .run(context -> {
+                    assertThat(context).hasSingleBean(CacheManager.class);
+                    assertThat(context.getBean(Bucket4JBootProperties.class).getFilterConfigurationCache().getName())
+                            .isEqualTo("customConfigCache");
+                });
     }
 
     @Test
@@ -66,6 +73,24 @@ class CaffeineBucket4jConfigurationTest {
                     assertThat(context.getStartupFailure())
                             .hasStackTraceContaining("bucket4j.cache-to-use")
                             .hasStackTraceContaining("bucket4j.cache-provider");
+                });
+    }
+
+    @Test
+    void should_fail_when_legacy_filter_config_cache_properties_are_set() {
+        contextRunner.withPropertyValues("bucket4j.filter-config-caching-enabled=true")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure())
+                            .hasStackTraceContaining("bucket4j.filter-config-caching-enabled")
+                            .hasStackTraceContaining("bucket4j.filter-configuration-cache.enabled");
+                });
+        contextRunner.withPropertyValues("bucket4j.filter-config-cache-name=filterConfigCache")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure())
+                            .hasStackTraceContaining("bucket4j.filter-config-cache-name")
+                            .hasStackTraceContaining("bucket4j.filter-configuration-cache.name");
                 });
     }
 

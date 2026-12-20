@@ -75,21 +75,19 @@ public class Bucket4JBootProperties {
     @NotNull
     private List<@NotNull @Valid MethodProperties> methods = new ArrayList<>();
 
-    private boolean filterConfigCachingEnabled = false;
-
     /**
-     * If Filter configuration caching is enabled, a cache with this name should exist, or it will cause an exception.
+     * Configuration for caching filter configurations.
      */
-    @NotBlank
-    private String filterConfigCacheName = "filterConfigCache";
-
+    @NotNull
+    @Valid
+    private FilterConfigurationCacheProperties filterConfigurationCache = new FilterConfigurationCacheProperties();
 
     @NotNull
     private List<@NotNull @Valid Bucket4JConfiguration> filters = new ArrayList<>();
 
     @AssertTrue(message = "FilterConfiguration caching is enabled, but not all filters have an identifier configured")
     public boolean isValidFilterIds() {
-        return !filterConfigCachingEnabled || filters == null
+        return filterConfigurationCache == null || !filterConfigurationCache.isEnabled() || filters == null
                 || filters.stream().filter(Objects::nonNull).noneMatch(filter -> filter.getId() == null);
     }
 

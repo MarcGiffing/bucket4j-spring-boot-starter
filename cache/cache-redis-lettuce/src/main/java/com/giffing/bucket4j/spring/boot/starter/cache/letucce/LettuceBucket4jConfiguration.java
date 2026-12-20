@@ -33,7 +33,7 @@ public class LettuceBucket4jConfiguration {
 
     public LettuceBucket4jConfiguration(RedisClient redisClient, Bucket4JBootProperties properties) {
         this.redisClient = redisClient;
-        this.configCacheName = properties.getFilterConfigCacheName();
+        this.configCacheName = properties.getFilterConfigurationCache().getName();
     }
 
     @Bean
