@@ -4,8 +4,6 @@
 :url-config-cache: {url}/cache
 
 image:{url-repo}/actions/workflows/maven.yml/badge.svg[Build Status,link={url-repo}/actions/workflows/maven.yml]
-image:{url-repo}/actions/workflows/codeql.yml/badge.svg[Build Status,link={url-repo}/actions/workflows/codeql.yml]
-image:{url-repo}/actions/workflows/pmd.yml/badge.svg[Build Status,link={url-repo}/actions/workflows/pmd.yml]
 
 Project version overview:
 
@@ -696,14 +694,14 @@ In the example this is done by adding @Valid to the request body method paramete
 Null filter rate-limit, bandwidth, and predicate lists, as well as null entries in these lists, are rejected as validation errors.
 - Some Filter properties are not intended to be modified during runtime.
 To simplify validating a configuration update the Bucket4JUtils.validateConfigurationUpdate method has been added.
-This method executes the following validations and will return a ResponseEntity:
-** old configuration != null  -> NOT_FOUND
-** new configuration has a higher version than the old configuration -> BAD_REQUEST
-** filterMethod not changed -> BAD_REQUEST
-** filterOrder not changed -> BAD_REQUEST
-** cacheName not changed -> BAD_REQUEST
-- The configCacheManager currently does *not* contain validation in the setValue method.
-The configuration should be validated before calling the this method.
+This method returns an error response for:
+** old configuration is null -> NOT_FOUND
+** new configuration version is not higher than the old version -> BAD_REQUEST
+** filterMethod, filterOrder, or cacheName has changed -> BAD_REQUEST
+It returns `null` when these checks pass.
+- Validate the configuration before calling `configCacheManager.setValue`.
+The Caffeine implementation also checks proxy-option compatibility before saving, but this does not replace
+Jakarta Bean Validation or `Bucket4JUtils.validateConfigurationUpdate`.
 
 [[monitoring]]
 === Monitoring - Spring Boot Actuator
@@ -1005,7 +1003,7 @@ bucket4j:
 [[configuration]]
 == Configuration
 
-https://mvnrepository.com/artifact/com.giffing.bucket4j.spring.boot.starter/bucket4j-spring-boot-starter[Maven Central]
+https://central.sonatype.com/namespace/com.giffing.bucket4j.spring.boot.starter[Maven Central modules]
 
 === Overview
 
