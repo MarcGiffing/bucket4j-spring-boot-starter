@@ -1,7 +1,7 @@
 :url-repo: https://github.com/MarcGiffing/bucket4j-spring-boot-starter
 :url: https://github.com/MarcGiffing/bucket4j-spring-boot-starter/tree/master
 :url-examples: {url}/examples
-:url-config-cache: {url}/cache/
+:url-config-cache: {url}/cache
 
 image:{url-repo}/actions/workflows/maven.yml/badge.svg[Build Status,link={url-repo}/actions/workflows/maven.yml]
 image:{url-repo}/actions/workflows/codeql.yml/badge.svg[Build Status,link={url-repo}/actions/workflows/codeql.yml]
@@ -9,7 +9,7 @@ image:{url-repo}/actions/workflows/pmd.yml/badge.svg[Build Status,link={url-repo
 
 Project version overview:
 
-The current development version uses Spring Boot 4.2.0 and Bucket4j 8.23.0.
+The project uses Spring Boot 4.2.0 and Bucket4j 8.23.0.
 
 * 0.20 - Restructured Maven modules. See <<configuration>>.
 * 0.14.0 - Bucket4j 8.15.x - Spring Boot 4.0.x
@@ -827,7 +827,8 @@ You can read more about the refill speed configuration here <<refill_speed>>
 [[overview_cache_autoconfiguration]]
 === Overview Cache Autoconfiguration
 
-The following list contains the Caching implementation which will be autoconfigured by this starter.
+The following table lists the available cache modules and their `cache-to-use` values.
+Reactive support indicates that the module provides an asynchronous cache resolver.
 
 [cols="1,1,1"]
 |===
@@ -839,24 +840,35 @@ The following list contains the Caching implementation which will be autoconfigu
 |{url-config-cache}/cache-caffeine[Caffeine]
 |caffeine
 
-|N
+|No
 |{url-config-cache}/cache-jcache[JSR 107 -JCache]
 |jcache
 
+|No
+|{url-config-cache}/cache-jcache-infinispan[Infinispan JCache]
+|jcache-infinispan
+
 |Yes
 |{url-config-cache}/cache-ignite[Ignite]
-|jcache-ignite
+|ignite
 
-|N
+|No
 |{url-config-cache}/cache-postgresql[PostgreSQL]
-|jcache
+|postgresql
 
+|No
+|{url-config-cache}/cache-mysql[MySQL]
+|mysql
 
-|no
+|No
+|{url-config-cache}/cache-mariadb[MariaDB]
+|mariadb
+
+|No
 |{url-config-cache}/cache-hazelcast[Hazelcast]
 |hazelcast-spring
 
-|yes
+|Yes
 |{url-config-cache}/cache-hazelcast[Hazelcast]
 |hazelcast-reactive
 
@@ -869,11 +881,11 @@ The following list contains the Caching implementation which will be autoconfigu
 |redis-jedis
 
 |Yes
-|{url-config-cache}/cache-lettuce[Redis-Lettuce]
+|{url-config-cache}/cache-redis-lettuce[Redis-Lettuce]
 |redis-lettuce
 
 |Yes
-|{url-config-cache}/cache-redis-resdisson[Redis-Redisson]
+|{url-config-cache}/cache-redis-redisson[Redis-Redisson]
 |redis-redisson
 
 |===
