@@ -108,7 +108,7 @@ Add the following to `src/main/resources/application.yml`:
 [source,yaml]
 ----
 bucket4j:
-  cache-to-use: caffeine
+  cache-provider: caffeine
   filters:
     - cache-name: buckets
       url: ^/hello$
@@ -324,7 +324,7 @@ The following is a reference; uncomment optional properties and supply values wh
 ----
 bucket4j.enabled=true
 # Select a cache implementation when multiple implementations are available
-# bucket4j.cache-to-use=jcache
+# bucket4j.cache-provider=jcache
 # Default Properties which can be overiden for the filters
 bucket4j.default-http-content-type=application/json
 bucket4j.default-http-status-code=TOO_MANY_REQUESTS
@@ -836,6 +836,7 @@ This section is meant to help you migrate your application to new version of thi
 * Filter configurations cached with Java serialization (e.g. Hazelcast, JCache) by an older version can't be read anymore. Clear the filter configuration cache (`bucket4j.filter-config-cache-name`) on upgrade; rolling upgrades with mixed versions sharing this cache are not supported.
 * `ProxyManagerWrapper.tryConsumeAndReturnRemaining` now takes a single `ConsumeRequest` parameter. Only affects custom `CacheResolver` implementations which don't extend `AbstractCacheResolverTemplate`.
 * Rejected requests now contain the standard `Retry-After` header. WebFlux now also sets `X-Rate-Limit-Retry-After-Seconds` like Servlet. Use `header-style=none` or `hide-http-response-headers=true` to suppress them.
+* Renamed `bucket4j.cache-to-use` to `bucket4j.cache-provider`. Update the property in your application configuration; startup now fails if the old name is present. The corresponding Java accessors are renamed from `getCacheToUse()` to `getCacheProvider()` on `Bucket4JBootProperties` and `NoCacheConfiguredException`.
 
 ==== Spring Boot Starter Bucket4j 0.14
 
@@ -908,14 +909,14 @@ You can read more about the refill speed configuration here <<refill_speed>>
 [[overview_cache_autoconfiguration]]
 === Overview Cache Autoconfiguration
 
-The following table lists the available cache modules and their `cache-to-use` values.
+The following table lists the available cache modules and their `cache-provider` values.
 Reactive support indicates that the module provides an asynchronous cache resolver.
 
 [cols="1,1,1"]
 |===
 |*Reactive*
 |*Name*
-|*cache-to-use*
+|*cache-provider*
 
 |Yes
 |{url-config-cache}/cache-caffeine[Caffeine]
@@ -977,11 +978,11 @@ conflicting dynamic updates are rejected before they are stored.
 
 Instead of determine the Caching Provider by the Bucket4j Spring Boot Starter project you can implement the SynchCacheResolver or the AsynchCacheResolver by yourself.
 
-You can enable the cache auto configuration explicitly by using the *cache-to-use* property name or setting it to an invalid value to disable all auto configurations.
+You can enable the cache auto configuration explicitly by using the *cache-provider* property name or setting it to an invalid value to disable all auto configurations.
 
 [source,properties]
 ----
-bucket4j.cache-to-use=jcache
+bucket4j.cache-provider=jcache
 ----
 
 [[examples]]

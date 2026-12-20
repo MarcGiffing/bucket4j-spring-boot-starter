@@ -19,10 +19,10 @@ class FailureAnalyzerRegistrationTest {
         var application = new SpringApplication(CaffeineApplication.class);
         application.setWebApplicationType(WebApplicationType.NONE);
 
-        assertThatThrownBy(() -> application.run("--bucket4j.cache-to-use=missing"))
+        assertThatThrownBy(() -> application.run("--bucket4j.cache-provider=missing"))
                 .isInstanceOf(NoCacheConfiguredException.class);
 
-        assertThat(output).containsOnlyOnce("No Bucket4j cache configuration found - cache-to-use: missing")
+        assertThat(output).containsOnlyOnce("No Bucket4j cache configuration found - cache-provider: missing")
                 .contains("Please provide a valid cache configuration.");
     }
 }

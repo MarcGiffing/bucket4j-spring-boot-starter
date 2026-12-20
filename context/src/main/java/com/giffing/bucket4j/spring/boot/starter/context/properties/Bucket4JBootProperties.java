@@ -35,17 +35,10 @@ public class Bucket4JBootProperties {
     private Boolean enabled = true;
 
     /**
-     * Sets the cache implementation which should be auto configured.
-     * This property can be used if multiple caches are configured by the starter
-     * and you have to choose one due to a startup error.
-     * <ul>
-     * 	<li>jcache</li>
-     *  <li>hazelcast</li>
-     *  <li>ignite</li>
-     *  <li>redis</li>
-     * </ul>
+     * Selects the cache provider whose auto-configuration should be used.
+     * See the cache auto-configuration overview for supported provider values.
      */
-    private String cacheToUse;
+    private String cacheProvider;
 
     /**
      * Global options of the Bucket4j ProxyManager (e.g. bucket expiration, request timeout).

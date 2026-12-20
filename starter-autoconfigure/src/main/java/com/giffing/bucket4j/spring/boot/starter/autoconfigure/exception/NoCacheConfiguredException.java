@@ -8,9 +8,9 @@ import lombok.Getter;
 @Getter
 public class NoCacheConfiguredException extends com.giffing.bucket4j.spring.boot.starter.core.exception.Bucket4jGeneralException {
 
-    private final String cacheToUse;
+    private final String cacheProvider;
 
-    public NoCacheConfiguredException(String cacheToUse) {
-        this.cacheToUse = cacheToUse;
+    public NoCacheConfiguredException(String cacheProvider) {
+        this.cacheProvider = cacheProvider;
     }
 }

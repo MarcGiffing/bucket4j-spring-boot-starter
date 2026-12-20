@@ -9,7 +9,7 @@ management:
         include: "*"
 bucket4j:
   enabled: true
-  cache-to-use: redis-jedis
+  cache-provider: redis-jedis
   filter-config-caching-enabled: true
   filter-config-cache-name: filterConfigCache
   filters:

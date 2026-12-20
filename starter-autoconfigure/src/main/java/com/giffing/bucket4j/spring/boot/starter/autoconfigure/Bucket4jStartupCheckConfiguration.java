@@ -198,7 +198,7 @@ public class Bucket4jStartupCheckConfiguration {
     private void assertCacheConfiguration() {
         // Either a sync or an async cache resolver must be provided
         if (syncCacheResolver == null && asyncCacheResolver == null) {
-            throw new NoCacheConfiguredException(properties.getCacheToUse());
+            throw new NoCacheConfiguredException(properties.getCacheProvider());
         }
 
         var filterMethods = getAllFilterMethods();
@@ -217,7 +217,7 @@ public class Bucket4jStartupCheckConfiguration {
         var filterFound = configuredFilterMethods.stream().anyMatch(filterMethodsToCheck::contains);
         // if a servlet filter is configured but no syncCacheResolver found
         if (filterFound && cacheResolverNotExists) {
-            throw new NoCacheConfiguredException(properties.getCacheToUse());
+            throw new NoCacheConfiguredException(properties.getCacheProvider());
         }
     }
 }

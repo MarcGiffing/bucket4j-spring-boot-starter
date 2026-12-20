@@ -9,7 +9,7 @@ management:
         include: "*"
 bucket4j:
   enabled: true
-  cache-to-use: postgresql
+  cache-provider: postgresql
   filters:
     - cache-name: buckets_test
       major-version: 2

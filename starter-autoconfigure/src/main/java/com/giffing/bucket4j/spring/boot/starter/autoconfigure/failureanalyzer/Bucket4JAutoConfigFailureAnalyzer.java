@@ -38,7 +38,7 @@ public class Bucket4JAutoConfigFailureAnalyzer extends AbstractFailureAnalyzer<c
         }
 
         if (cause instanceof NoCacheConfiguredException e) {
-            descriptionMessage = "No Bucket4j cache configuration found - cache-to-use: %s".formatted(e.getCacheToUse());
+            descriptionMessage = "No Bucket4j cache configuration found - cache-provider: %s".formatted(e.getCacheProvider());
             actionMessage = """
                         Please provide a valid cache configuration.
                         Check the documentation to see which caches are supported.

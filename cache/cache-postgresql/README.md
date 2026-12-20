@@ -46,7 +46,7 @@ spring.datasource.username=${DB_USER}
 spring.datasource.password=${DB_PASSWORD}
 
 bucket4j.enabled=true
-bucket4j.cache-to-use=postgresql
+bucket4j.cache-provider=postgresql
 bucket4j.filters[0].cache-name=buckets
 bucket4j.filters[0].url=^/hello.*
 bucket4j.filters[0].rate-limits[0].cache-key=getRemoteAddr()

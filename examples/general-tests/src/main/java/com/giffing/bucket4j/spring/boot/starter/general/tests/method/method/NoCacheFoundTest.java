@@ -16,7 +16,7 @@ public class NoCacheFoundTest {
     public void assert_startup_failure_when_cache_not_configured() {
         SpringApplication springApplication = new SpringApplication(MethodTestApplication.class);
         var properties = new Properties();
-        properties.put("bucket4j.cache-to-use", "does_not_exist");
+        properties.put("bucket4j.cache-provider", "does_not_exist");
         properties.put("bucket4j.methods[0].name", "default");
         properties.put("bucket4j.methods[0].cache-name", "buckets");
         properties.put("bucket4j.methods[0].rate-limit.bandwidths[0].capacity", "5");
@@ -27,6 +27,6 @@ public class NoCacheFoundTest {
 
         var noCacheConfiguredException = assertThrows(NoCacheConfiguredException.class, springApplication::run);
         assertNotNull(noCacheConfiguredException);
-        assertEquals("does_not_exist", noCacheConfiguredException.getCacheToUse());
+        assertEquals("does_not_exist", noCacheConfiguredException.getCacheProvider());
     }
 }

@@ -2,7 +2,7 @@
 
 The `cache-mysql` module provides synchronous distributed rate limiting with MySQL.
 
-Set `bucket4j.cache-to-use=mysql` and configure a Spring `DataSource`. The JDBC table can use:
+Set `bucket4j.cache-provider=mysql` and configure a Spring `DataSource`. The JDBC table can use:
 
 ```sql
 CREATE TABLE IF NOT EXISTS bucket (

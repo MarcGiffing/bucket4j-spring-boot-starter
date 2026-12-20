@@ -20,7 +20,7 @@ class CaffeineBucket4jConfigurationTest {
     void should_register_autoconfiguration_and_create_resolvers() {
         assertThat(ImportCandidates.load(org.springframework.boot.autoconfigure.AutoConfiguration.class,
                 getClass().getClassLoader())).contains(CaffeineBucket4jConfiguration.class.getName());
-        contextRunner.withPropertyValues("bucket4j.cache-to-use=caffeine")
+        contextRunner.withPropertyValues("bucket4j.cache-provider=caffeine")
                 .run(context -> {
                     assertThat(context).hasSingleBean(SyncCacheResolver.class);
                     assertThat(context).hasSingleBean(AsyncCacheResolver.class);
@@ -30,7 +30,7 @@ class CaffeineBucket4jConfigurationTest {
 
     @Test
     void should_create_config_cache_only_when_enabled() {
-        contextRunner.withPropertyValues("bucket4j.cache-to-use=caffeine", "bucket4j.filter-config-caching-enabled=true")
+        contextRunner.withPropertyValues("bucket4j.cache-provider=caffeine", "bucket4j.filter-config-caching-enabled=true")
                 .run(context -> assertThat(context).hasSingleBean(CacheManager.class));
     }
 
@@ -52,10 +52,21 @@ class CaffeineBucket4jConfigurationTest {
 
     @Test
     void should_not_activate_for_another_cache_or_when_disabled() {
-        contextRunner.withPropertyValues("bucket4j.cache-to-use=jcache")
+        contextRunner.withPropertyValues("bucket4j.cache-provider=jcache")
                 .run(context -> assertThat(context).doesNotHaveBean(SyncCacheResolver.class));
         contextRunner.withPropertyValues("bucket4j.enabled=false")
                 .run(context -> assertThat(context).doesNotHaveBean(SyncCacheResolver.class));
+    }
+
+    @Test
+    void should_fail_when_legacy_cache_property_is_set() {
+        contextRunner.withPropertyValues("bucket4j.cache-to-use=caffeine")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure())
+                            .hasStackTraceContaining("bucket4j.cache-to-use")
+                            .hasStackTraceContaining("bucket4j.cache-provider");
+                });
     }
 
     @Test
