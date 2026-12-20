@@ -9,8 +9,8 @@ Project version overview:
 
 The project uses Spring Boot 4.2.0 and Bucket4j 8.23.0.
 
-* 0.20 - Restructured Maven modules. See <<configuration>>.
-* 0.14.0 - Bucket4j 8.15.x - Spring Boot 4.0.x
+* 0.20.0-RC1 - Spring Boot 4.2.0 - Bucket4j 8.23.0. See <<configuration>> and <<migration_guide>>.
+* 0.14.0 - Bucket4j 8.15.0 - Spring Boot 4.0.3 - Spring Cloud Gateway 5.0.1
 * > 0.13.0 - Bucket4j 8.14.x - Spring Boot 3.5.x - Bucket4j Deps have _jdk17 in the artifactId
 * > 0.12.9 - Bucket4j 8.10.x - Spring Boot 3.4.x
 * > 0.12.8 - Bucket4j 8.10.x - Spring Boot 3.3.x
@@ -830,14 +830,29 @@ This section is meant to help you migrate your application to new version of thi
 
 ==== Spring Boot Starter Bucket4j 0.20
 
-* Introduces a restructured Maven module architecture that requires explicit definition of dependencies for different use cases.
-* The dedicated Spring Cloud Gateway `GlobalFilter` integration was removed. `starter-webflux` provides a WebFlux `WebFilter`, not a `GlobalFilter`.
-* WebFlux with `strategy=all` now stops at the first rejected pre-check, matching Servlet.
-* Filter configurations cached with Java serialization (e.g. Hazelcast, JCache) by an older version can't be read anymore. Clear the filter configuration cache (`bucket4j.filter-configuration-cache.name`) on upgrade; rolling upgrades with mixed versions sharing this cache are not supported.
-* `ProxyManagerWrapper.tryConsumeAndReturnRemaining` now takes a single `ConsumeRequest` parameter. Only affects custom `CacheResolver` implementations which don't extend `AbstractCacheResolverTemplate`.
-* Rejected requests now contain the standard `Retry-After` header. WebFlux now also sets `X-Rate-Limit-Retry-After-Seconds` like Servlet. Use `header-style=none` or `hide-http-response-headers=true` to suppress them.
-* Renamed `bucket4j.cache-to-use` to `bucket4j.cache-provider`. Update the property in your application configuration; startup now fails if the old name is present. The corresponding Java accessors are renamed from `getCacheToUse()` to `getCacheProvider()` on `Bucket4JBootProperties` and `NoCacheConfiguredException`.
-* Grouped `bucket4j.filter-config-caching-enabled` and `bucket4j.filter-config-cache-name` under `bucket4j.filter-configuration-cache.enabled` and `bucket4j.filter-configuration-cache.name`. Update both properties; startup fails if either old property is present. The Java accessors are now `getFilterConfigurationCache().isEnabled()` and `getFilterConfigurationCache().getName()`.
+===== Breaking changes
+
+* The Maven modules are restructured. Declare the module dependencies required for each use case.
+* The dedicated Spring Cloud Gateway `GlobalFilter` integration was removed. The WebFlux module provides a WebFlux `WebFilter`, not a Gateway `GlobalFilter`.
+* WebFlux with `strategy=all` now stops at the first rejected pre-check, matching Servlet behavior.
+* Filter configurations serialized by older versions (for example in Hazelcast or JCache) are incompatible. Clear the filter configuration cache (`bucket4j.filter-configuration-cache.name`) before upgrading; rolling upgrades with mixed versions sharing this cache are unsupported.
+* `ProxyManagerWrapper.tryConsumeAndReturnRemaining` now takes a single `ConsumeRequest`. This affects custom cache integrations that implement the wrapper directly.
+* Rate-limit responses now include `Retry-After`; WebFlux also sets `X-Rate-Limit-Retry-After-Seconds`. Use `header-style=none` or `hide-http-response-headers=true` to suppress them.
+* Renamed `bucket4j.cache-to-use` to `bucket4j.cache-provider`; startup fails if the old property is present. Java accessors are now `getCacheProvider()` on `Bucket4JBootProperties` and `NoCacheConfiguredException`.
+* Moved `bucket4j.filter-config-caching-enabled` and `bucket4j.filter-config-cache-name` to `bucket4j.filter-configuration-cache.enabled` and `bucket4j.filter-configuration-cache.name`; startup fails if either old property is present. Java accessors are now `getFilterConfigurationCache().isEnabled()` and `getFilterConfigurationCache().getName()`.
+
+===== Features
+
+* Upgraded to Spring Boot 4.2, Jackson 3, and Bucket4j 8.23.
+* Added Caffeine (synchronous and asynchronous), PostgreSQL, MySQL, and MariaDB cache integrations.
+* Added `RateLimitOverride` for runtime overrides of cache keys and execute/skip conditions, configurable maximum wait time, `INTERVAL_ALIGNED` refill, response-header styles, cache-error strategies, and ProxyManager options including expired-entry cleanup.
+* Added strict enum serialization and predicate argument round-tripping.
+
+===== Fixes and hardening
+
+* Configuration-cache updates by version are now atomic across supported cache backends.
+* Improved nested configuration validation, bandwidth refill validation, and error reporting; predicate-instantiation failures retain their causes.
+* Prevented shared predicate state when copying rate-limit configurations and enforced non-null rate-limit results.
 
 ==== Spring Boot Starter Bucket4j 0.14
 
