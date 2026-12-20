@@ -35,7 +35,8 @@ public class Bucket4JBootProperties {
     private Boolean enabled = true;
 
     /**
-     * Selects the cache provider whose auto-configuration should be used.
+     * Selects the cache provider whose auto-configuration should be used. Required
+     * unless custom cache resolvers are supplied.
      * See the cache auto-configuration overview for supported provider values.
      */
     private String cacheProvider;

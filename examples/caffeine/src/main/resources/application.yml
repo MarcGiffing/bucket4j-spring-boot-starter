@@ -17,6 +17,7 @@ spring:
       spec: maximumSize=1000000,expireAfterAccess=3600s
 bucket4j:
   enabled: true
+  cache-provider: jcache
   filter-configuration-cache:
     enabled: true
     name: filterConfigCache

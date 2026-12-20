@@ -11,6 +11,7 @@ spring:
       config: classpath:ehcache.xml
 bucket4j:
   enabled: true
+  cache-provider: jcache
   filter-configuration-cache:
     enabled: true
     name: filterConfigCache

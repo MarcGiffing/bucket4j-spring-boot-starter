@@ -41,6 +41,7 @@ public class Bucket4JAutoConfigFailureAnalyzer extends AbstractFailureAnalyzer<c
             descriptionMessage = "No Bucket4j cache configuration found - cache-provider: %s".formatted(e.getCacheProvider());
             actionMessage = """
                         Please provide a valid cache configuration.
+                        Set bucket4j.cache-provider to the desired cache provider.
                         Check the documentation to see which caches are supported.
                         Check the example projects.
                         Use the debug=true property to determine which Bucket4j cache configuration has problems.

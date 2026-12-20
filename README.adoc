@@ -994,7 +994,7 @@ conflicting dynamic updates are rejected before they are stored.
 
 Instead of determine the Caching Provider by the Bucket4j Spring Boot Starter project you can implement the SynchCacheResolver or the AsynchCacheResolver by yourself.
 
-You can enable the cache auto configuration explicitly by using the *cache-provider* property name or setting it to an invalid value to disable all auto configurations.
+Set *cache-provider* to select the cache auto-configuration. It is not required when supplying your own cache resolvers.
 
 [source,properties]
 ----

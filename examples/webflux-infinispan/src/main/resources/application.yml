@@ -15,6 +15,7 @@ infinispan:
     config-xml: infinispan.xml
 bucket4j:
   enabled: true
+  cache-provider: infinispan
   filter-configuration-cache:
     enabled: true
     name: filterConfigCache

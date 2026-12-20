@@ -11,6 +11,7 @@ spring:
     type: hazelcast
 bucket4j:
   enabled: true
+  cache-provider: hazelcast-reactive
   filter-configuration-cache:
     enabled: true
     name: filterConfigCache

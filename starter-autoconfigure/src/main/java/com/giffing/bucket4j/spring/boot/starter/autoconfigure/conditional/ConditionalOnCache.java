@@ -11,16 +11,13 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * {@link Conditional @Conditional} that matches under the following conditions.
- * <ul>
- *     <li>The 'bucket4j.cache-provider' is not set.</li>
- *     <li>The 'bucket4j.cache-provider' property matches the given {@link #value()}.</li>
- * </ul>
+ * {@link Conditional @Conditional} that matches when the 'bucket4j.cache-provider'
+ * property matches the given {@link #value()}.
  */
 @Retention(RetentionPolicy.RUNTIME)
 @Target({ ElementType.TYPE, ElementType.METHOD })
 @Conditional(RejectLegacyBucket4jPropertiesCondition.class)
-@ConditionalOnProperty(prefix = Bucket4JBootProperties.PROPERTY_PREFIX, name = "cache-provider", matchIfMissing = true)
+@ConditionalOnProperty(prefix = Bucket4JBootProperties.PROPERTY_PREFIX, name = "cache-provider")
 public @interface ConditionalOnCache {
 
     @AliasFor(annotation = ConditionalOnProperty.class, attribute = "havingValue")

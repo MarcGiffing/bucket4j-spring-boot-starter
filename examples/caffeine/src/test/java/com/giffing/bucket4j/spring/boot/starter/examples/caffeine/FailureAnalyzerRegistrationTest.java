@@ -25,4 +25,16 @@ class FailureAnalyzerRegistrationTest {
         assertThat(output).containsOnlyOnce("No Bucket4j cache configuration found - cache-provider: missing")
                 .contains("Please provide a valid cache configuration.");
     }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void should_explain_missing_cache_provider(CapturedOutput output) {
+        var application = new SpringApplication(CaffeineApplication.class);
+        application.setWebApplicationType(WebApplicationType.NONE);
+
+        assertThatThrownBy(() -> application.run("--spring.config.location=optional:file:/nonexistent-bucket4j-test.yml"))
+                .isInstanceOf(NoCacheConfiguredException.class);
+
+        assertThat(output).contains("Set bucket4j.cache-provider to the desired cache provider.");
+    }
 }
