@@ -2,3 +2,5 @@ spring:
   cache:
     jcache:
       config: classpath:ehcache.xml
+bucket4j:
+  cache-provider: jcache

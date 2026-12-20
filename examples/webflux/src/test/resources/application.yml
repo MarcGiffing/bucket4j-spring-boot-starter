@@ -1,3 +1,5 @@
 spring:
   cache:
     type: hazelcast
+bucket4j:
+  cache-provider: hazelcast-reactive
