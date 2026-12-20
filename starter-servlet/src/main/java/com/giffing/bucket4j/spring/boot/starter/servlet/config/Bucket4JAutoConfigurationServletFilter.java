@@ -10,6 +10,7 @@ import com.giffing.bucket4j.spring.boot.starter.context.metrics.MetricHandler;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JBootProperties;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JConfiguration;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.ProxyManagerProperties;
+import com.giffing.bucket4j.spring.boot.starter.context.qualifier.Servlet;
 import com.giffing.bucket4j.spring.boot.starter.core.FilterConfigurationSupport;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.CacheManager;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.CacheUpdateEvent;
@@ -74,7 +75,7 @@ public class Bucket4JAutoConfigurationServletFilter
             SyncCacheResolver cacheResolver,
             List<MetricHandler> metricHandlers,
             List<ExecutePredicate<HttpServletRequest>> executePredicates,
-            Bucket4jConfigurationHolder servletConfigurationHolder,
+            @Servlet Bucket4jConfigurationHolder servletConfigurationHolder,
             RateLimitService rateLimitService,
             @Autowired(required = false) CacheManager<String, Bucket4JConfiguration> configCacheManager,
             ServletRateLimiterFilterFactory servletRateLimiterFilterFactory) {

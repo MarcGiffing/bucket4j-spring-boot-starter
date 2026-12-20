@@ -20,6 +20,7 @@
         <module>core</module>
         <module>starter-autoconfigure</module>
         <!-- Caches -->
+        <module>cache/cache-caffeine</module>
         <module>cache/cache-jcache</module>
         <module>cache/cache-hatzelcast</module>
         <module>cache/cache-redis-jedis</module>
@@ -105,6 +106,11 @@
             <!-- Bucket4j Caches -->
             <dependency>
                 <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
+                <artifactId>cache-caffeine</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
                 <artifactId>cache-jcache</artifactId>
                 <version>${project.version}</version>
             </dependency>
@@ -162,6 +168,11 @@
             <dependency>
                 <groupId>com.bucket4j</groupId>
                 <artifactId>bucket4j_jdk17-core</artifactId>
+                <version>${bucket4j.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.bucket4j</groupId>
+                <artifactId>bucket4j_jdk17-caffeine</artifactId>
                 <version>${bucket4j.version}</version>
             </dependency>
             <dependency>

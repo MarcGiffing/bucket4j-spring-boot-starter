@@ -10,6 +10,7 @@ import com.giffing.bucket4j.spring.boot.starter.context.metrics.MetricHandler;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JBootProperties;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JConfiguration;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.ProxyManagerProperties;
+import com.giffing.bucket4j.spring.boot.starter.context.qualifier.Webflux;
 import com.giffing.bucket4j.spring.boot.starter.core.FilterConfigurationSupport;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.AsyncCacheResolver;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.CacheManager;
@@ -60,7 +61,7 @@ public class Bucket4JAutoConfigurationWebfluxFilter implements CacheUpdateListen
 
     private final AsyncCacheResolver cacheResolver;
 
-    private final Bucket4jConfigurationHolder servletConfigurationHolder;
+    private final Bucket4jConfigurationHolder webfluxConfigurationHolder;
 
     private final WebfluxRateLimiterFilterFactory webfluxRateLimiterFilterFactory;
 
@@ -70,7 +71,7 @@ public class Bucket4JAutoConfigurationWebfluxFilter implements CacheUpdateListen
             AsyncCacheResolver cacheResolver,
             List<MetricHandler> metricHandlers,
             List<ExecutePredicate<ServerHttpRequest>> executePredicates,
-            Bucket4jConfigurationHolder servletConfigurationHolder,
+            @Webflux Bucket4jConfigurationHolder webfluxConfigurationHolder,
             RateLimitService rateLimitService,
             @Autowired(required = false) CacheManager<String, Bucket4JConfiguration> configCacheManager,
             WebfluxRateLimiterFilterFactory webfluxRateLimiterFilterFactory) {
@@ -80,7 +81,7 @@ public class Bucket4JAutoConfigurationWebfluxFilter implements CacheUpdateListen
         this.properties = properties;
         this.context = context;
         this.cacheResolver = cacheResolver;
-        this.servletConfigurationHolder = servletConfigurationHolder;
+        this.webfluxConfigurationHolder = webfluxConfigurationHolder;
         this.webfluxRateLimiterFilterFactory = webfluxRateLimiterFilterFactory;
     }
 
@@ -97,7 +98,7 @@ public class Bucket4JAutoConfigurationWebfluxFilter implements CacheUpdateListen
                     filterCount.incrementAndGet();
                     var filterConfig = filterConfigurationSupport.buildFilterConfig(filter, cacheResolver.resolve(filter.getCacheName(), ProxyManagerProperties.merge(properties.getProxy(), filter.getProxy())), properties.getOnCacheError(), properties.getHeaderStyle());
 
-                    servletConfigurationHolder.addFilterConfiguration(filter);
+                    webfluxConfigurationHolder.addFilterConfiguration(filter);
 
                     //Use either the filter id as bean name or the prefix + counter if no id is configured
                     String beanName = filter.getId() != null ? filter.getId() : ("bucket4JWebfluxFilter" + filterCount);

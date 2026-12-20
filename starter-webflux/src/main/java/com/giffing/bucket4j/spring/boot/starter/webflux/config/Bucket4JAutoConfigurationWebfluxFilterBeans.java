@@ -13,7 +13,7 @@ public class Bucket4JAutoConfigurationWebfluxFilterBeans {
 
 	@Bean
 	@Webflux
-	public Bucket4jConfigurationHolder servletConfigurationHolder() {
+	public Bucket4jConfigurationHolder webfluxConfigurationHolder() {
 		return new Bucket4jConfigurationHolder();
 	}
 
