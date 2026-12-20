@@ -33,7 +33,7 @@ jobs:
           -Dsurefire.failIfNoSpecifiedTests=false
       - name: Publish Test Report
         if: always()
-        uses: mikepenz/action-junit-report@v4
+        uses: mikepenz/action-junit-report@v6
         with:
           report_paths: '**/target/surefire-reports/TEST-*.xml'
           annotate_only: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) || github.actor == 'dependabot[bot]' }}
