@@ -1228,7 +1228,7 @@ Supports both synchronous and asynchronous processing models with distributed ca
 
 Use for synchronous applications requiring Redis-based caching.
 
-Requires a `redis.clients.jedis.RedisClient` bean; `JedisPool` beans are no longer supported.
+Uses the standalone Jedis client configured by `spring-boot-starter-data-redis` (set `spring.data.redis.client-type=jedis`), or a user-provided `redis.clients.jedis.RedisClient` bean. `JedisPool` beans are not supported.
 
 [source,xml]
 ----
@@ -1242,6 +1242,8 @@ Requires a `redis.clients.jedis.RedisClient` bean; `JedisPool` beans are no long
 ==== Redis (Lettuce) - Asynchronous
 
 Supports reactive applications requiring Redis-based caching. Recommended for reactive applications.
+
+Uses the Lettuce client configured by `spring-boot-starter-data-redis`, or a user-provided `io.lettuce.core.RedisClient` bean. Spring Data Redis cluster connections are not supported.
 
 [source,xml]
 ----
