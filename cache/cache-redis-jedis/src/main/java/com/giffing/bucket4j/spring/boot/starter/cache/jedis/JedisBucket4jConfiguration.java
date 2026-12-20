@@ -12,7 +12,6 @@ import com.giffing.bucket4j.spring.boot.starter.core.cache.SyncCacheResolver;
 import io.github.bucket4j.redis.jedis.Bucket4jJedis;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigureOrder;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.ApplicationEventPublisher;
@@ -25,7 +24,6 @@ import redis.clients.jedis.RedisClient;
 @ConditionalOnBucket4jEnabled
 @ConditionalOnSynchronousPropertyCondition
 @ConditionalOnClass({Bucket4jJedis.class, RedisClient.class})
-@ConditionalOnBean(RedisClient.class)
 @ConditionalOnCache("redis-jedis")
 public class JedisBucket4jConfiguration {
 
