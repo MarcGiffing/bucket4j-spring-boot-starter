@@ -6,6 +6,8 @@ import com.giffing.bucket4j.spring.boot.starter.context.RateLimitResult;
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimitResultWrapper;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.FilterConfiguration;
 import com.giffing.bucket4j.spring.boot.starter.core.header.RateLimitHeaders;
+import com.giffing.bucket4j.spring.boot.starter.core.service.ReactivePostRateLimitCheck;
+import com.giffing.bucket4j.spring.boot.starter.core.service.ReactiveRateLimitCheck;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.buffer.DataBuffer;
@@ -17,7 +19,6 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.Map;
-import java.util.Objects;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
@@ -42,8 +43,11 @@ public class AbstractReactiveFilter {
         var firstMatchOnly = filterConfig.getStrategy() == RateLimitConditionMatchingStrategy.FIRST;
         return Flux.fromIterable(filterConfig.getRateLimitChecks())
                 .concatMap(check -> {
-                    var wrapper = check.rateLimit(new ExpressionParams<>(request), null);
-                    return wrapper == null ? Mono.empty() : asyncResult(wrapper).filter(result -> !result.isSkipped());
+                    var params = new ExpressionParams<>(request);
+                    Mono<RateLimitResultWrapper> wrapper = check instanceof ReactiveRateLimitCheck<ServerHttpRequest> reactive
+                            ? reactive.rateLimitReactive(params, null)
+                            : Mono.justOrEmpty(check.rateLimit(params, null));
+                    return wrapper.flatMap(AbstractReactiveFilter::asyncResult).filter(result -> !result.isSkipped());
                 })
                 .takeUntil(result -> firstMatchOnly || !result.isConsumed())
                 .reduce(this::reduceConsumptionProbe)
@@ -107,9 +111,14 @@ public class AbstractReactiveFilter {
                 .then(Mono.defer(() ->
                         Mono.when(
                                 filterConfig.getPostRateLimitChecks().stream()
-                                        .map(rlc -> rlc.rateLimit(exchange.getRequest(), response))
-                                        .filter(Objects::nonNull)
-                                        .map(AbstractReactiveFilter::asyncResult)
+                                        .map(rlc -> {
+                                            if (rlc instanceof ReactivePostRateLimitCheck<ServerHttpRequest, ServerHttpResponse> reactive) {
+                                                return reactive.rateLimitReactive(new ExpressionParams<>(exchange.getRequest()), response, null)
+                                                        .flatMap(AbstractReactiveFilter::asyncResult);
+                                            }
+                                            var result = rlc.rateLimit(exchange.getRequest(), response);
+                                            return result == null ? Mono.<RateLimitResult>empty() : asyncResult(result);
+                                        })
                                         .toList()
                         )));
     }
