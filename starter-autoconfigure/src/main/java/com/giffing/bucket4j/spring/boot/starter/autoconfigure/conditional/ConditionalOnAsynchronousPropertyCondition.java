@@ -6,7 +6,7 @@ import java.lang.annotation.*;
 
 /**
  * {@link Conditional @Conditional} that only matches when in the Bucket4j properties
- * asynchronous configuration exists. E.g. there are reactive filters registered (WEBFLUX, GATEWAY).
+ * asynchronous configuration exists, such as a reactive filter or method-based AOP with the async starter.
  */
 @Target({ElementType.TYPE, ElementType.METHOD})
 @Retention(RetentionPolicy.RUNTIME)

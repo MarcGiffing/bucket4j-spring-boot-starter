@@ -13,6 +13,7 @@ import com.giffing.bucket4j.spring.boot.starter.core.cache.AsyncCacheResolver;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.SyncCacheResolver;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.aop.framework.AopProxyUtils;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -30,6 +31,7 @@ import org.springframework.util.StringUtils;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
 import java.util.*;
+import java.util.concurrent.CompletionStage;
 import java.util.stream.Collectors;
 
 import static com.giffing.bucket4j.spring.boot.starter.core.utils.RateLimitAopUtils.getAnnotationFromMethodOrClass;
@@ -58,6 +60,7 @@ public class Bucket4jStartupCheckConfiguration {
     public void applicationReady(ApplicationReadyEvent event) {
         assertCacheConfiguration();
         assertValidAnnotationConfiguration();
+        assertAsyncMethodAopConfiguration();
     }
 
     private void assertValidAnnotationConfiguration() {
@@ -178,21 +181,30 @@ public class Bucket4jStartupCheckConfiguration {
     }
 
     private List<? extends Class<?>> getRateLimitingAnnotatedClasses() {
-        return Arrays.stream(context.getBeanDefinitionNames())
-                .map(configurableListableBeanFactory::getBeanDefinition)
-                .map(bd -> bd.getResolvableType().resolve())
-                .filter(Objects::nonNull)
-                .filter(targetClass -> {
-                    boolean excludeClassesAnnotatedWithIgnoreRateLimiting = !targetClass.isAnnotationPresent(IgnoreRateLimiting.class);
-                    boolean methodsWhereTheClassIsAnnotatedWithRateLimiting = targetClass.isAnnotationPresent(RateLimiting.class);
-                    boolean methodsThatAreAnnotatedWithRateLimitingButWithoutIgnoringRateLimiting = Arrays
-                            .stream(targetClass.getMethods())
-                            .anyMatch(m -> m.isAnnotationPresent(RateLimiting.class) && !m.isAnnotationPresent(IgnoreRateLimiting.class));
-                    return
-                            excludeClassesAnnotatedWithIgnoreRateLimiting && (
-                                    methodsWhereTheClassIsAnnotatedWithRateLimiting || methodsThatAreAnnotatedWithRateLimitingButWithoutIgnoringRateLimiting
-                            );
-                }).toList();
+        var targetClasses = new LinkedHashSet<Class<?>>();
+        for (String beanName : context.getBeanDefinitionNames()) {
+            var beanDefinition = configurableListableBeanFactory.getBeanDefinition(beanName);
+            Class<?> declaredType = beanDefinition.getResolvableType().resolve();
+            if (declaredType != null) {
+                targetClasses.add(declaredType);
+                if (declaredType.isInterface() && configurableListableBeanFactory.containsSingleton(beanName)) {
+                    Object singleton = configurableListableBeanFactory.getSingleton(beanName);
+                    if (singleton != null) {
+                        Class<?> targetClass = AopProxyUtils.ultimateTargetClass(singleton);
+                        if (targetClass != null) {
+                            targetClasses.add(targetClass);
+                        }
+                    }
+                }
+            }
+        }
+        return targetClasses.stream()
+                .filter(targetClass -> !targetClass.isAnnotationPresent(IgnoreRateLimiting.class))
+                .filter(targetClass -> targetClass.isAnnotationPresent(RateLimiting.class)
+                        || Arrays.stream(targetClass.getMethods())
+                        .anyMatch(method -> method.isAnnotationPresent(RateLimiting.class)
+                                && !method.isAnnotationPresent(IgnoreRateLimiting.class)))
+                .toList();
     }
 
     private void assertCacheConfiguration() {
@@ -200,10 +212,56 @@ public class Bucket4jStartupCheckConfiguration {
         if (syncCacheResolver == null && asyncCacheResolver == null) {
             throw new NoCacheConfiguredException(properties.getCacheProvider());
         }
-
         var filterMethods = getAllFilterMethods();
         checkCacheResolverForFiltersIsRequired(syncCacheResolver == null, filterMethods, Set.of(FilterMethod.SERVLET));
         checkCacheResolverForFiltersIsRequired(asyncCacheResolver == null, filterMethods, Set.of(FilterMethod.WEBFLUX));
+    }
+
+    private void assertAsyncMethodAopConfiguration() {
+        for (var rateLimitClass : getRateLimitingAnnotatedClasses()) {
+            for (var method : rateLimitClass.getMethods()) {
+                if (getAnnotationFromMethodOrClass(method, RateLimiting.class) == null
+                        || getAnnotationFromMethodOrClass(method, IgnoreRateLimiting.class) != null) {
+                    continue;
+                }
+                if (isAsyncReturnType(method.getReturnType(), new HashSet<>())) {
+                    if (!isSupportedAsyncReturnType(method.getReturnType())) {
+                        throw new IllegalStateException("Unsupported asynchronous return type for starter-async-aop: " + method);
+                    }
+                    if (asyncCacheResolver == null || !context.containsBean("asyncRateLimitAspect")) {
+                        throw new IllegalStateException("Asynchronous method-level @RateLimiting requires starter-async-aop "
+                                + "and an AsyncCacheResolver: " + method);
+                    }
+                } else if (syncCacheResolver == null || !context.containsBean("rateLimitAspect")) {
+                    throw new IllegalStateException("Synchronous method-level @RateLimiting requires starter-aop "
+                            + "and a SyncCacheResolver: " + method);
+                }
+            }
+        }
+    }
+
+    private static boolean isAsyncReturnType(Class<?> returnType, Set<Class<?>> visited) {
+        if (returnType == null || !visited.add(returnType)) {
+            return false;
+        }
+        if (CompletionStage.class.isAssignableFrom(returnType)
+                || returnType.getName().equals("org.reactivestreams.Publisher")) {
+            return true;
+        }
+        for (Class<?> interfaceType : returnType.getInterfaces()) {
+            if (isAsyncReturnType(interfaceType, visited)) {
+                return true;
+            }
+        }
+        return isAsyncReturnType(returnType.getSuperclass(), visited);
+    }
+
+    private static boolean isSupportedAsyncReturnType(Class<?> returnType) {
+        if (CompletionStage.class.isAssignableFrom(returnType)) {
+            return returnType.isAssignableFrom(java.util.concurrent.CompletableFuture.class);
+        }
+        return returnType.getName().equals("reactor.core.publisher.Mono")
+                || returnType.getName().equals("reactor.core.publisher.Flux");
     }
 
     private Set<FilterMethod> getAllFilterMethods() {

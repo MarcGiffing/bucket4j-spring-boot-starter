@@ -1,0 +1,2 @@
+com.giffing.bucket4j.spring.boot.starter.async.aop.config.Bucket4jAsyncAopConfig
+com.giffing.bucket4j.spring.boot.starter.autoconfigure.Bucket4jStartupCheckConfiguration

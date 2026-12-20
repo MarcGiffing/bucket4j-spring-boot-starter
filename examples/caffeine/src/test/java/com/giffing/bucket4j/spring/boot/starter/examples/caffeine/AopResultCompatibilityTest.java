@@ -11,6 +11,7 @@ import com.giffing.bucket4j.spring.boot.starter.core.service.RateLimitService;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.reflect.MethodSignature;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationContext;
 
 import java.lang.reflect.Method;
 import java.util.List;
@@ -86,12 +87,15 @@ class AopResultCompatibilityTest {
         methodProperties.setRateLimit(new RateLimit());
         var properties = new Bucket4JBootProperties();
         properties.setMethods(List.of(methodProperties));
-        var aspect = new RateLimitAspect(service, properties, resolver, List.of());
+        var applicationContext = mock(ApplicationContext.class);
+        when(applicationContext.containsBean("asyncRateLimitAspect")).thenReturn(false);
+        var aspect = new RateLimitAspect(service, properties, resolver, List.of(), applicationContext);
         aspect.init();
 
         var joinPoint = mock(ProceedingJoinPoint.class);
         var signature = mock(MethodSignature.class);
         when(joinPoint.getSignature()).thenReturn(signature);
+        when(joinPoint.getTarget()).thenReturn(new AnnotatedService());
         when(joinPoint.getArgs()).thenReturn(new Object[0]);
         when(signature.getMethod()).thenReturn(AnnotatedService.class.getMethod("invoke"));
         when(signature.getParameterNames()).thenReturn(new String[0]);

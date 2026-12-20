@@ -16,10 +16,14 @@ import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.annotation.Pointcut;
 import org.aspectj.lang.reflect.MethodSignature;
+import org.springframework.aop.framework.AopProxyUtils;
+import org.springframework.aop.support.AopUtils;
+import org.springframework.context.ApplicationContext;
 import org.springframework.util.StringUtils;
 
 import java.lang.reflect.Method;
 import java.util.*;
+import java.util.concurrent.CompletionStage;
 
 /**
  * Creates an Aspect around methods annotated with @{@link RateLimiting}. It prevents the execution of the method
@@ -37,6 +41,8 @@ public class RateLimitAspect {
     private final SyncCacheResolver syncCacheResolver;
 
     private final List<MetricHandler> metricHandlers;
+
+    private final ApplicationContext applicationContext;
 
     private final Map<String, RateLimitService.RateLimitConfigresult<Method, Object>> rateLimitConfigResults = new HashMap<>();
 
@@ -81,9 +87,22 @@ public class RateLimitAspect {
     @Around("methodsAnnotatedWithRateLimitAnnotation() || classAnnotatedWithRateLimitAnnotation()")
     public Object processMethodsAnnotatedWithRateLimitAnnotation(ProceedingJoinPoint joinPoint) throws Throwable {
         MethodSignature signature = (MethodSignature) joinPoint.getSignature();
-        Method method = signature.getMethod();
+        Method method = AopUtils.getMostSpecificMethod(signature.getMethod(),
+                AopProxyUtils.ultimateTargetClass(joinPoint.getTarget()));
 
         var ignoreRateLimitAnnotation = RateLimitAopUtils.getAnnotationFromMethodOrClass(method, IgnoreRateLimiting.class);
+        if (isAsyncReturnType(method.getReturnType(), new HashSet<>())) {
+            if (ignoreRateLimitAnnotation != null) {
+                return joinPoint.proceed();
+            }
+            if (RateLimitAopUtils.getAnnotationFromMethodOrClass(method, RateLimiting.class) != null
+                    && !applicationContext.containsBean("asyncRateLimitAspect")) {
+                throw new IllegalStateException("Asynchronous method-level @RateLimiting requires starter-async-aop "
+                        + "and an AsyncCacheResolver: " + method);
+            }
+            return joinPoint.proceed();
+        }
+
         // if the class or method is annotated with IgnoreRateLimiting we will skip rate limiting
         if (ignoreRateLimitAnnotation != null) {
             return joinPoint.proceed();
@@ -196,6 +215,24 @@ public class RateLimitAspect {
             params.put(parameterNames[i], args[i]);
         }
         return params;
+    }
+
+    private static boolean isAsyncReturnType(Class<?> returnType, Set<Class<?>> visited) {
+        if (returnType == null || !visited.add(returnType)) {
+            return false;
+        }
+        if (CompletionStage.class.isAssignableFrom(returnType)) {
+            return true;
+        }
+        if (returnType.getName().equals("org.reactivestreams.Publisher")) {
+            return true;
+        }
+        for (Class<?> interfaceType : returnType.getInterfaces()) {
+            if (isAsyncReturnType(interfaceType, visited)) {
+                return true;
+            }
+        }
+        return isAsyncReturnType(returnType.getSuperclass(), visited);
     }
 
 

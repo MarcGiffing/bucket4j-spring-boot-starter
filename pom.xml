@@ -34,6 +34,7 @@
         <module>cache/cache-mariadb</module>
         <!-- Starter -->
         <module>starter-aop</module>
+        <module>starter-async-aop</module>
         <module>starter-servlet</module>
         <module>starter-webflux</module>
         <!-- Examples -->
@@ -91,6 +92,11 @@
             <dependency>
                 <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
                 <artifactId>starter-aop</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
+                <artifactId>starter-async-aop</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
@@ -300,6 +306,7 @@
                 <module>cache/cache-ignite</module>
                 <!-- Starter -->
                 <module>starter-aop</module>
+                <module>starter-async-aop</module>
                 <module>starter-servlet</module>
                 <module>starter-webflux</module>
             </modules>

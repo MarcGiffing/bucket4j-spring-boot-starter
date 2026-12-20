@@ -9,7 +9,7 @@ Project version overview:
 
 The project uses Spring Boot 4.2.0 and Bucket4j 8.23.0.
 
-* 0.20.0-RC1 - Spring Boot 4.2.0 - Bucket4j 8.23.0. See <<configuration>> and <<migration_guide>>.
+* 0.20.0 - Spring Boot 4.2.0 - Bucket4j 8.23.0. See <<configuration>> and <<migration_guide>>.
 * 0.14.0 - Bucket4j 8.15.0 - Spring Boot 4.0.3 - Spring Cloud Gateway 5.0.1
 * > 0.13.0 - Bucket4j 8.14.x - Spring Boot 3.5.x - Bucket4j Deps have _jdk17 in the artifactId
 * > 0.12.9 - Bucket4j 8.10.x - Spring Boot 3.4.x
@@ -1124,6 +1124,7 @@ The starter supports different processing models depending on the feature module
 
 * *Asynchronous/Reactive* - Non-blocking operations for reactive applications
   - `starter-webflux` - Webflux WebFilter (non-blocking)
+  - `starter-async-aop` - Method Annotations via AOP (`CompletableFuture`, `Mono`, `Flux`)
 
 ===== Feature Modules
 
@@ -1162,6 +1163,21 @@ Use this for fine-grained rate limiting on individual methods using the `@RateLi
 <dependency>
     <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
     <artifactId>starter-aop</artifactId>
+    <version>${bucket4j-spring-boot-starter.version}</version>
+</dependency>
+----
+
+==== Method-level Annotations via AOP (Asynchronous/Reactive)
+
+Use this for `@RateLimiting` methods returning `CompletableFuture`, `Mono` or `Flux`.
+The application must provide an asynchronous cache implementation.
+Calls made during an active imperative Spring transaction fail fast to avoid running the target method outside its thread-bound transaction.
+
+[source,xml]
+----
+<dependency>
+    <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
+    <artifactId>starter-async-aop</artifactId>
     <version>${bucket4j-spring-boot-starter.version}</version>
 </dependency>
 ----

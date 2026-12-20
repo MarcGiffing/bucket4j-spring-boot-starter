@@ -14,6 +14,7 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 
@@ -31,7 +32,11 @@ import java.util.List;
 public class Bucket4jAopConfig {
 
     @Bean
-    public RateLimitAspect rateLimitAspect(RateLimitService rateLimitService, Bucket4JBootProperties bucket4JBootProperties, SyncCacheResolver syncCacheResolver, List<MetricHandler> metricHandlers) {
-        return new RateLimitAspect(rateLimitService, bucket4JBootProperties, syncCacheResolver, metricHandlers);
+    public RateLimitAspect rateLimitAspect(RateLimitService rateLimitService,
+                                           Bucket4JBootProperties bucket4JBootProperties,
+                                           SyncCacheResolver syncCacheResolver,
+                                           List<MetricHandler> metricHandlers,
+                                           ApplicationContext applicationContext) {
+        return new RateLimitAspect(rateLimitService, bucket4JBootProperties, syncCacheResolver, metricHandlers, applicationContext);
     }
 }
