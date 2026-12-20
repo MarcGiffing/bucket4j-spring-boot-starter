@@ -83,9 +83,12 @@ The starter provides two HTTP filter modules:
 
 [source,properties]
 ----
-bucket4j.filters[0].cache-name=buckets # the name of the cache
-bucket4j.filters[0].url=^(/hello).* # regular expression for the url
-bucket4j.filters[0].rate-limits[0].bandwidths[0].capacity=5 # refills 5 tokens every 10 seconds (interval)
+# The name of the cache
+bucket4j.filters[0].cache-name=buckets
+# Regular expression for the URL
+bucket4j.filters[0].url=^(/hello).*
+# Refill 5 tokens every 10 seconds
+bucket4j.filters[0].rate-limits[0].bandwidths[0].capacity=5
 bucket4j.filters[0].rate-limits[0].bandwidths[0].time=10
 bucket4j.filters[0].rate-limits[0].bandwidths[0].unit=seconds
 bucket4j.filters[0].rate-limits[0].bandwidths[0].refill-speed=interval
@@ -104,14 +107,17 @@ Bucket configuration is done in application.properties or application.yaml.
 .application.properties
 [source,properties]
 ----
-bucket4j.methods[0].name=not_an_admin # the name of the configuration for annotation reference
-bucket4j.methods[0].cache-name=buckets # the name of the cache
-bucket4j.methods[0].rate-limits[0].bandwidths[0].capacity=5 # refills 5 tokens every 10 seconds (intervall)
-bucket4j.methods[0].rate-limits[0].bandwidths[0].time=10
-bucket4j.methods[0].rate-limits[0].bandwidths[0].unit=seconds
-bucket4j.methods[0].rate-limits[0].bandwidths[0].refill-speed=intervall
+# The name of the configuration for annotation reference
+bucket4j.methods[0].name=not_an_admin
+bucket4j.methods[0].cache-name=buckets
+# Refill 5 tokens every 10 seconds
+bucket4j.methods[0].rate-limit.bandwidths[0].capacity=5
+bucket4j.methods[0].rate-limit.bandwidths[0].time=10
+bucket4j.methods[0].rate-limit.bandwidths[0].unit=seconds
+bucket4j.methods[0].rate-limit.bandwidths[0].refill-speed=interval
 bucket4j.default-method-metric-tags[0].key=IP
-bucket4j.default-method-metric-tags[0].expression="@testServiceImpl.getRemoteAddr()" # reference to a bean method to fill the metric key
+# Reference to a bean method to fill the metric key
+bucket4j.default-method-metric-tags[0].expression=@testServiceImpl.getRemoteAddr()
 bucket4j.default-method-metric-tags[0].types[0]=REJECTED_COUNTER
 bucket4j.default-method-metric-tags[0].types[1]=CONSUMED_COUNTER
 bucket4j.default-method-metric-tags[0].types[2]=PARKED_COUNTER
@@ -128,8 +134,8 @@ bucket4j:
       cache-name: buckets # the name of the cache
       rate-limit:
         bandwidths:
-          - capacity: 5 # refills 5 tokens every 10 seconds (intervall)
-            time: 30
+          - capacity: 5 # refills 5 tokens every 10 seconds
+            time: 10
             unit: seconds
             refill-speed: interval
   default-method-metric-tags:
@@ -160,20 +166,18 @@ Working example for method annotation and IPs in metrics: {url-examples}/general
             // only when the parameter is not admin
             executeCondition = "#username != 'admin'",
             // skip when parameter equals admin
-            skipCondition = "#username eq 'admin",
+            skipCondition = "#username eq 'admin'",
             // the method name is added to the cache key to  prevent conflicts with other methods
             ratePerMethod = true,
             // if the limit is exceeded the fallback method is called. If not provided an exception is thrown
             fallbackMethodName = "myFallbackMethod")
     public String execute(String username) {
-        log.info("Method with Param {} executed", username);
-        return myParamName;
+        return username;
     }
 
     // the fallback method must have the same signature
     public String myFallbackMethod(String username) {
-        log.info("Fallback-Method with Param {} executed", username);
-        return myParamName;
+        return "Rate limited: " + username;
     }
 ----
 
@@ -211,7 +215,7 @@ public class TestService {
 
 ==== Method dependencies
 
-As the @RateLimiting mechanism uses AOP you need to ensure your spring-boot provides the necessary dependencies.
+As the @RateLimiting mechanism uses AOP, add `starter-aop` as described in <<configuration>> and ensure Spring Boot provides the necessary dependencies.
 
 Just add
 
@@ -219,7 +223,7 @@ Just add
 ----
 <dependency>
     <groupId>org.springframework.boot</groupId>
-    <artifactId>spring-boot-starter-aop</artifactId>
+    <artifactId>spring-boot-starter-aspectj</artifactId>
 </dependency>
 ----
 
@@ -233,31 +237,37 @@ You can find some Configuration examples in the test project: {url-examples}/gen
 [[bucket4j_complete_properties]]
 === General Bucket4j properties
 
+The following is a reference; uncomment optional properties and supply values where needed.
+
 [source,properties]
 ----
-bucket4j.enabled=true # enable/disable bucket4j support
-bucket4j.cache-to-use= # If you use multiple caching implementation in your project and you want to choose a specific one you can set the cache here (jcache, hazelcast, ignite, redis)
-
+bucket4j.enabled=true
+# Select a cache implementation when multiple implementations are available
+# bucket4j.cache-to-use=jcache
 # Default Properties which can be overiden for the filters
 bucket4j.default-http-content-type=application/json
-bucket4j.default-http-status-code=TOO_MANY_REQUESTS # Enum value of org.springframework.http.HttpStatus
-bucket4j.default-http-response-body={ "message": "Too many requests!" }  # the json response which should be added to the body
+bucket4j.default-http-status-code=TOO_MANY_REQUESTS
+bucket4j.default-http-response-body={ "message": "Too many requests!" }
 
 # Optional default metric tags for all filters
 bucket4j.default-metric-tags[0].key=IP
 bucket4j.default-metric-tags[0].expression=getRemoteAddr()
 bucket4j.default-metric-tags[0].types=REJECTED_COUNTER
 
-# Optional ProxyManager options (can be overridden per filter: bucket4j.filters[0].proxy.* or method: bucket4j.methods[0].proxy.*)
-bucket4j.proxy.expiration.strategy=default # [default, refill-up-to-max, fixed-ttl, none] when unused buckets are removed from the cache
-bucket4j.proxy.expiration.duration=10s # required for refill-up-to-max and fixed-ttl
-bucket4j.proxy.request-timeout=2s # optional timeout for cache operations
+# Optional ProxyManager options can be overridden via filters[0].proxy.* or methods[0].proxy.*
+# Expiration strategies for unused buckets: default, refill-up-to-max, fixed-ttl, none
+# bucket4j.proxy.expiration.strategy=default
+# Duration is required for refill-up-to-max and fixed-ttl
+# bucket4j.proxy.expiration.duration=10s
+# bucket4j.proxy.request-timeout=2s
 
 # Behaviour if the cache is not available or responds with an error (can be overridden per filter: bucket4j.filters[0].on-cache-error or method: bucket4j.methods[0].on-cache-error)
-bucket4j.on-cache-error=throw # [throw, allow, deny]
+# Values: throw, allow, deny
+bucket4j.on-cache-error=throw
 
 # Style of the rate limit response headers (can be overridden per filter: bucket4j.filters[0].header-style)
-bucket4j.header-style=legacy # [legacy, ietf, both, none]
+# Values: legacy, ietf, both, none
+bucket4j.header-style=legacy
 
 # Optional removal of expired buckets for caches without automatic expiration (PostgreSQL)
 bucket4j.expired-entries-cleanup.enabled=false
@@ -280,49 +290,77 @@ Combine it with `bucket4j.proxy.request-timeout` to avoid long waiting requests.
 
 ==== Filter Bucket4j properties
 
+The following is a property reference rather than a complete filter configuration.
+Uncomment optional properties and supply values where needed.
+
 [source,properties]
 ----
-bucket4j.filter-config-caching-enabled=true  #Enable/disable caching of filter configurations.
-bucket4j.filter-config-cache-name=filterConfigCache #The name of the cache where the configurations are stored. Defaults to 'filterConfigCache'.
-bucket4j.filters[0].id=filter1 # The id of the filter. This field is mandatory when configuration caching is enabled and should always be a unique string.
-bucket4j.filters[0].major-version=1 # [min = 1, max = 92 million] Major version number of the configuration.
-bucket4j.filters[0].minor-version=1 # [min = 1, max = 99 billion] Minor version number of the configuration. (intended for internal updates, for example based on CPU-usage, but can also be used for regular updates)
-bucket4j.filters[0].cache-name=buckets # the name of the cache key
-bucket4j.filters[0].filter-method=servlet # [servlet,webflux]
-bucket4j.filters[0].filter-order= # Per default the lowest integer plus 10. Set it to a number higher then zero to execute it after e.g. Spring Security.
+# Configuration caching stores filter configurations in the named cache (default: filterConfigCache)
+# and requires a unique filter ID for each filter
+bucket4j.filter-config-caching-enabled=true
+bucket4j.filter-config-cache-name=filterConfigCache
+bucket4j.filters[0].id=filter1
+# Major version: 1 to 92 million; minor version: 1 to 99 billion
+# The minor version can be used for internal runtime updates
+bucket4j.filters[0].major-version=1
+bucket4j.filters[0].minor-version=1
+bucket4j.filters[0].cache-name=buckets
+# Filter methods: servlet, webflux
+bucket4j.filters[0].filter-method=servlet
+# Default order: Integer.MIN_VALUE + 10. Set an order after Spring Security if needed.
+# bucket4j.filters[0].filter-order=1
 bucket4j.filters[0].http-content-type=application/json
-bucket4j.filters[0].http-status-code=TOO_MANY_REQUESTS # Enum value of org.springframework.http.HttpStatus
-bucket4j.filters[0].http-response-body={ "message": "Too many requests" } # the json response which should be added to the body
-bucket4j.filters[0].http-response-headers.<MY_CUSTOM_HEADER>=MY_CUSTOM_HEADER_VALUE # You can add any numbers of custom headers
-bucket4j.filters[0].hide-http-response-headers=true # Hides all rate limit and custom response headers on rate limiting
-bucket4j.filters[0].header-style=ietf # [legacy, ietf, both, none] overrides bucket4j.header-style, see <<response_headers>>
-bucket4j.filters[0].url=.* # a regular expression
-bucket4j.filters[0].strategy=first # [first, all] controls which limits are checked before handling the request
-bucket4j.filters[0].rate-limits[0].cache-key=getRemoteAddr() # defines the cache key. It will be evaluated with the Spring Expression Language
-bucket4j.filters[0].rate-limits[0].num-tokens=1 # The number of tokens to consume
-bucket4j.filters[0].rate-limits[0].execute-condition=1==1 # an optional SpEl expression to decide to execute the rate limit or not
-bucket4j.filters[1].rate-limits[0].post-execute-condition= # an optional SpEl expression to decide if the token consumption should only estimated for the incoming request and the returning response used to check if the token must be consumed: getStatus() eq 401
-bucket4j.filters[0].rate-limits[0].execute-predicates[0]=PATH=/hello,/world # On the HTTP Path as a list
-bucket4j.filters[0].rate-limits[0].execute-predicates[1]=METHOD=GET,POST # On the HTTP Method
-bucket4j.filters[0].rate-limits[0].execute-predicates[2]=QUERY=HELLO # Checks for the existence of a Query Parameter
-bucket4j.filters[0].rate-limits[0].skip-condition=1==1 # an optional SpEl expression to skip the rate limit
-bucket4j.filters[0].rate-limits[0].max-wait-time= # optional, e.g. 500ms. Waits for tokens instead of rejecting immediately
-bucket4j.filters[0].rate-limits[0].tokens-inheritance-strategy=RESET # [RESET, AS_IS, ADDITIVE, PROPORTIONALLY], defaults to RESET and is only used for dynamically updating configurations
-bucket4j.filters[0].rate-limits[0].bandwidths[0].id=bandwidthId # Optional when using tokensInheritanceStrategy.RESET or if the rate-limit only contains 1 bandwidth. The id should be unique within the rate-limit.
+bucket4j.filters[0].http-status-code=TOO_MANY_REQUESTS
+bucket4j.filters[0].http-response-body={ "message": "Too many requests" }
+# Custom headers are included when a request is rejected
+bucket4j.filters[0].http-response-headers.MY_CUSTOM_HEADER=MY_CUSTOM_HEADER_VALUE
+# Hide rate-limit and custom headers on rejection
+bucket4j.filters[0].hide-http-response-headers=true
+# Override the global header style: legacy, ietf, both, none
+bucket4j.filters[0].header-style=ietf
+# URL is a regular expression
+bucket4j.filters[0].url=.*
+# Select which matching rate limits are checked: first or all
+bucket4j.filters[0].strategy=first
+# The cache key and conditions are SpEL expressions
+bucket4j.filters[0].rate-limits[0].cache-key=getRemoteAddr()
+# Number of tokens consumed per request
+bucket4j.filters[0].rate-limits[0].num-tokens=1
+bucket4j.filters[0].rate-limits[0].execute-condition=1==1
+# Estimate tokens on request and consume them only if the response satisfies this condition
+# bucket4j.filters[0].rate-limits[0].post-execute-condition=getStatus() eq 401
+# Predicates match the path, HTTP method, or query parameter respectively
+bucket4j.filters[0].rate-limits[0].execute-predicates[0]=PATH=/hello,/world
+bucket4j.filters[0].rate-limits[0].execute-predicates[1]=METHOD=GET,POST
+bucket4j.filters[0].rate-limits[0].execute-predicates[2]=QUERY=HELLO
+bucket4j.filters[0].rate-limits[0].skip-condition=1==1
+# Wait for tokens up to this duration instead of rejecting immediately
+# bucket4j.filters[0].rate-limits[0].max-wait-time=500ms
+# Used for dynamic updates: RESET (default), AS_IS, ADDITIVE, PROPORTIONALLY
+bucket4j.filters[0].rate-limits[0].tokens-inheritance-strategy=RESET
+# IDs must be unique within the rate limit. For non-RESET inheritance with multiple
+# bandwidths, assign IDs so Bucket4j can map them across configuration updates.
+bucket4j.filters[0].rate-limits[0].bandwidths[0].id=bandwidthId
 bucket4j.filters[0].rate-limits[0].bandwidths[0].capacity=10
-bucket4j.filters[0].rate-limits[0].bandwidths[0].refill-capacity= # default is capacity
+# Refill capacity defaults to capacity
+# bucket4j.filters[0].rate-limits[0].bandwidths[0].refill-capacity=10
 bucket4j.filters[0].rate-limits[0].bandwidths[0].time=1
 bucket4j.filters[0].rate-limits[0].bandwidths[0].unit=minutes
-bucket4j.filters[0].rate-limits[0].bandwidths[0].initial-capacity= # Optional initial tokens
-bucket4j.filters[0].rate-limits[0].bandwidths[0].refill-speed=greedy # [greedy,interval,interval_aligned]
-bucket4j.filters[0].rate-limits[0].bandwidths[0].time-of-first-refill=00:00 # only interval_aligned, default 00:00
-bucket4j.filters[0].rate-limits[0].bandwidths[0].zone=UTC # only interval_aligned, default UTC
-bucket4j.filters[0].rate-limits[0].bandwidths[0].adaptive-initial-tokens=false # only interval_aligned
+# Optional initial number of tokens
+# bucket4j.filters[0].rate-limits[0].bandwidths[0].initial-capacity=10
+# Refill speeds: greedy, interval, interval_aligned
+bucket4j.filters[0].rate-limits[0].bandwidths[0].refill-speed=greedy
+# The following options apply only to interval_aligned; time defaults to 00:00 and zone to UTC
+# bucket4j.filters[0].rate-limits[0].bandwidths[0].time-of-first-refill=00:00
+# bucket4j.filters[0].rate-limits[0].bandwidths[0].zone=UTC
+# bucket4j.filters[0].rate-limits[0].bandwidths[0].adaptive-initial-tokens=false
 bucket4j.filters[0].metrics.enabled=true
-bucket4j.filters[0].metrics.types=CONSUMED_COUNTER,REJECTED_COUNTER # (optional) if your not interested in the consumed counter you can specify only the rejected counter
+# Select which metric types are recorded
+bucket4j.filters[0].metrics.types=CONSUMED_COUNTER,REJECTED_COUNTER
 bucket4j.filters[0].metrics.tags[0].key=IP
 bucket4j.filters[0].metrics.tags[0].expression=getRemoteAddr()
-bucket4j.filters[0].metrics.tags[0].types=REJECTED_COUNTER # (optional) this tag should for example only be applied for the rejected counter
+# Apply the IP tag only to rejected-request metrics
+bucket4j.filters[0].metrics.tags[0].types=REJECTED_COUNTER
 bucket4j.filters[0].metrics.tags[1].key=URL
 bucket4j.filters[0].metrics.tags[1].expression=getRequestURI()
 bucket4j.filters[0].metrics.tags[2].key=USERNAME
@@ -338,7 +376,7 @@ The refill speed can be set with the following property:
 
 [source,properties]
 ----
-bucket4j.filters[0].rate-limits[0].bandwidths[0].refill-speed=greedy # [greedy,interval,interval_aligned]
+bucket4j.filters[0].rate-limits[0].bandwidths[0].refill-speed=greedy
 ----
 
 * *greedy*: This is the default refill speed and tries to add tokens as soon as possible.
@@ -352,7 +390,8 @@ bucket4j.filters[0].rate-limits[0].bandwidths[0].time=1
 bucket4j.filters[0].rate-limits[0].bandwidths[0].unit=days
 bucket4j.filters[0].rate-limits[0].bandwidths[0].time-of-first-refill=00:00
 bucket4j.filters[0].rate-limits[0].bandwidths[0].zone=Europe/Berlin
-bucket4j.filters[0].rate-limits[0].bandwidths[0].adaptive-initial-tokens=true # new buckets get only the tokens of the remaining period
+# New buckets get only the tokens of the remaining period
+bucket4j.filters[0].rate-limits[0].bandwidths[0].adaptive-initial-tokens=true
 ----
 
 The refill period is fixed, therefore daylight saving time changes shift the refill time of existing buckets by one hour.
@@ -384,7 +423,7 @@ Rules are considered in configuration order. Skipped rules do not count as match
 
 [source,properties]
 ----
-bucket4j.filters[0].strategy=first # [first, all]
+bucket4j.filters[0].strategy=first
 ----
 
 ===== first
@@ -442,16 +481,16 @@ Matches if the query parameter 'PARAM_1' exists.
 
 ===== Header Predicate
 
-The Header Predicate takes to parameters.
+The Header Predicate takes two parameters.
 
 . First - The name of the Header Parameter which must match exactly
 . Second - An optional regular expression where any existing header under the name must match
 
 ----
-bucket4j.filters[0].rate-limits[0].execute-predicates[0]=Content-Type,.*PDF.*
+bucket4j.filters[0].rate-limits[0].execute-predicates[0]=HEADER=Content-Type,.*PDF.*
 ----
 
-Matches if the query parameter 'PARAM_1' exists.
+Matches if a `Content-Type` header value contains `PDF`.
 
 ===== Custom Predicate
 
@@ -527,7 +566,11 @@ getRemoteAddr()
 public class SecurityService {
 
 	public String username() {
-		String name = SecurityContextHolder.getContext().getAuthentication().getName();
+		var authentication = SecurityContextHolder.getContext().getAuthentication();
+		if (authentication == null) {
+			return null;
+		}
+		String name = authentication.getName();
 		if(name.equals("anonymousUser")) {
 			return null;
 		}
@@ -587,8 +630,8 @@ In order to dynamically update rate limits, it is required to enable caching for
 
 [source,properties]
 ----
-bucket4j.filter-config-caching-enabled=true  #Enable/disable caching of filter configurations.
-bucket4j.filter-config-cache-name=filterConfigCache #The name of the cache where the configurations are stored. Defaults to 'filterConfigCache'.
+bucket4j.filter-config-caching-enabled=true
+bucket4j.filter-config-cache-name=filterConfigCache
 ----
 
 ===== Filter properties
@@ -605,9 +648,9 @@ Values must support their backend's conditional replacement semantics, including
 
 [source,properties]
 ----
-bucket4j.filters[0].id=filter1 #The id of the filter. This should always be a unique string.
-bucket4j.filters[0].major-version=1 #[min = 1, max = 92 million] Major version number.
-bucket4j.filters[0].minor-version=1 #[min = 1, max = 99 billion] Minor version number. (intended for internal updates, for example based on CPU-usage, but can also be used for regular updates)
+bucket4j.filters[0].id=filter1
+bucket4j.filters[0].major-version=1
+bucket4j.filters[0].minor-version=1
 ----
 
 ===== RateLimit properties
@@ -620,7 +663,7 @@ Further explanation of the strategies can be found at https://bucket4j.com/8.1.1
 
 [source,properties]
 ----
-bucket4j.filters[0].rate-limits[0].tokens-inheritance-strategy=RESET #[RESET, AS_IS, ADDITIVE, PROPORTIONALLY]
+bucket4j.filters[0].rate-limits[0].tokens-inheritance-strategy=RESET
 ----
 
 ===== Bandwidth properties
@@ -635,7 +678,7 @@ It is possible to configure id's when 'RESET' strategy is applied, but the id's 
 
 [source,properties]
 ----
-bucket4j.filters[0].rate-limits[0].bandwidths[0].id=bandwidthId #The id of the bandwidth; Optional when the rate-limit only contains 1 bandwidth or when using tokensInheritanceStrategy.RESET.
+bucket4j.filters[0].rate-limits[0].bandwidths[0].id=bandwidthId
 ----
 
 ==== Example project
@@ -792,6 +835,10 @@ The following list contains the Caching implementation which will be autoconfigu
 |*Name*
 |*cache-to-use*
 
+|Yes
+|{url-config-cache}/cache-caffeine[Caffeine]
+|caffeine
+
 |N
 |{url-config-cache}/cache-jcache[JSR 107 -JCache]
 |jcache
@@ -831,13 +878,17 @@ The following list contains the Caching implementation which will be autoconfigu
 
 |===
 
+`cache-caffeine` uses local, per-application-instance caches separate from Spring's caches. They have no size limit or expiration by default;
+configure `bucket4j.proxy.expiration` to remove unused buckets. A cache name must use the same proxy options throughout the application;
+conflicting dynamic updates are rejected before they are stored.
+
 Instead of determine the Caching Provider by the Bucket4j Spring Boot Starter project you can implement the SynchCacheResolver or the AsynchCacheResolver by yourself.
 
 You can enable the cache auto configuration explicitly by using the *cache-to-use* property name or setting it to an invalid value to disable all auto configurations.
 
 [source,properties]
 ----
-bucket4j.cache-to-use=jcache #
+bucket4j.cache-to-use=jcache
 ----
 
 [[examples]]
@@ -871,10 +922,8 @@ bucket4j:
           unit: seconds
 ----
 
-Conditional filtering depending of anonymous or logged in user.
-Because the *bucket4j.filters[0].strategy* is *first*
-you don't have to check in the second rate-limit that the user is logged in.
-Only the first one is executed.
+Conditional filtering depending on whether the user is anonymous or logged in.
+With the default `first` strategy, only the first matching rate limit is executed.
 
 [source,yml]
 ----
@@ -892,13 +941,13 @@ bucket4j:
           time: 1
           unit: minutes
       - execute-condition: "@securityService.username() != 'admin'" # strategy is only evaluate first. so the user must be logged in and user is not admin
-        cache-key: @securityService.username()
+        cache-key: "@securityService.username()"
         bandwidths:
         - capacity: 1000
           time: 1
           unit: minutes
       - execute-condition:  "@securityService.username() == 'admin'"  # user is admin
-        cache-key: @securityService.username()
+        cache-key: "@securityService.username()"
         bandwidths:
         - capacity: 1000000000
           time: 1
@@ -913,14 +962,14 @@ bucket4j:
   enabled: true
   filters: # each config entry creates one servlet filter or other filter
   - cache-name: buckets # create new servlet filter with bucket4j configuration
-    url: /admin*
+    url: /admin(/.*)?
     rate-limits:
-      bandwidths: # maximum of 5 requests within 10 seconds
-      - capacity: 5
-        time: 10
-        unit: seconds
+      - bandwidths: # maximum of 5 requests within 10 seconds
+        - capacity: 5
+          time: 10
+          unit: seconds
   - cache-name: buckets
-    url: /public*
+    url: /public(/.*)?
     rate-limits:
       - cache-key: getRemoteAddr() # IP based filter
         bandwidths: # maximum of 5 requests within 10 seconds
@@ -928,10 +977,10 @@ bucket4j:
           time: 10
           unit: seconds
   - cache-name: buckets
-    url: /users*
+    url: /users(/.*)?
     rate-limits:
       - skip-condition: "@securityService.username() == 'admin'" # we don't check the rate limit if user is the admin user
-        cache-key: "@securityService.username()?: getRemoteAddr()" # use the username as key. if authenticated use the ip address
+        cache-key: "@securityService.username()?: getRemoteAddr()" # use the username, or the IP address if anonymous
         bandwidths:
         - capacity: 100
           time: 1
@@ -977,7 +1026,7 @@ Use this for traditional Spring Boot applications with servlet-based request han
 <dependency>
     <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
     <artifactId>starter-servlet</artifactId>
-    <version>${version}</version>
+    <version>${bucket4j-spring-boot-starter.version}</version>
 </dependency>
 ----
 
@@ -990,7 +1039,7 @@ Use this for reactive Spring Boot applications with Spring WebFlux.
 <dependency>
     <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
     <artifactId>starter-webflux</artifactId>
-    <version>${version}</version>
+    <version>${bucket4j-spring-boot-starter.version}</version>
 </dependency>
 ----
 
@@ -1003,7 +1052,7 @@ Use this for fine-grained rate limiting on individual methods using the `@RateLi
 <dependency>
     <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
     <artifactId>starter-aop</artifactId>
-    <version>${version}</version>
+    <version>${bucket4j-spring-boot-starter.version}</version>
 </dependency>
 ----
 
@@ -1012,6 +1061,17 @@ Use this for fine-grained rate limiting on individual methods using the `@RateLi
 In addition to the feature module above, you must explicitly choose and add a cache implementation.
 The cache module is responsible for storing the token bucket state and is independent of the feature module.
 
+==== Caffeine - Synchronous and Asynchronous
+
+[source,xml]
+----
+<dependency>
+    <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
+    <artifactId>cache-caffeine</artifactId>
+    <version>${bucket4j-spring-boot-starter.version}</version>
+</dependency>
+----
+
 ==== JCache (JSR 107) - Synchronous
 
 Supports both synchronous processing models.
@@ -1019,9 +1079,9 @@ Supports both synchronous processing models.
 [source,xml]
 ----
 <dependency>
-    <groupId>com.giffing.bucket4j.spring.boot.starter.cache</groupId>
+    <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
     <artifactId>cache-jcache</artifactId>
-    <version>${version}</version>
+    <version>${bucket4j-spring-boot-starter.version}</version>
 </dependency>
 ----
 
@@ -1032,9 +1092,9 @@ Supports both synchronous and asynchronous processing models with distributed ca
 [source,xml]
 ----
 <dependency>
-    <groupId>com.giffing.bucket4j.spring.boot.starter.cache</groupId>
+    <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
     <artifactId>cache-hazelcast</artifactId>
-    <version>${version}</version>
+    <version>${bucket4j-spring-boot-starter.version}</version>
 </dependency>
 ----
 
@@ -1047,9 +1107,9 @@ Requires a `redis.clients.jedis.RedisClient` bean; `JedisPool` beans are no long
 [source,xml]
 ----
 <dependency>
-    <groupId>com.giffing.bucket4j.spring.boot.starter.cache</groupId>
+    <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
     <artifactId>cache-redis-jedis</artifactId>
-    <version>${version}</version>
+    <version>${bucket4j-spring-boot-starter.version}</version>
 </dependency>
 ----
 
@@ -1060,9 +1120,9 @@ Supports reactive applications requiring Redis-based caching. Recommended for re
 [source,xml]
 ----
 <dependency>
-    <groupId>com.giffing.bucket4j.spring.boot.starter.cache</groupId>
+    <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
     <artifactId>cache-redis-lettuce</artifactId>
-    <version>${version}</version>
+    <version>${bucket4j-spring-boot-starter.version}</version>
 </dependency>
 ----
 
@@ -1073,9 +1133,9 @@ Supports reactive applications with advanced Redis features.
 [source,xml]
 ----
 <dependency>
-    <groupId>com.giffing.bucket4j.spring.boot.starter.cache</groupId>
+    <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
     <artifactId>cache-redis-redisson</artifactId>
-    <version>${version}</version>
+    <version>${bucket4j-spring-boot-starter.version}</version>
 </dependency>
 ----
 
@@ -1086,9 +1146,9 @@ Supports asynchronous processing models with Infinispan distributed caching.
 [source,xml]
 ----
 <dependency>
-    <groupId>com.giffing.bucket4j.spring.boot.starter.cache</groupId>
+    <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
     <artifactId>cache-infinispan</artifactId>
-    <version>${version}</version>
+    <version>${bucket4j-spring-boot-starter.version}</version>
 </dependency>
 ----
 
@@ -1099,9 +1159,9 @@ Supports asynchronous processing models with Apache Ignite distributed caching.
 [source,xml]
 ----
 <dependency>
-    <groupId>com.giffing.bucket4j.spring.boot.starter.cache</groupId>
+    <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
     <artifactId>cache-ignite</artifactId>
-    <version>${version}</version>
+    <version>${bucket4j-spring-boot-starter.version}</version>
 </dependency>
 ----
 
@@ -1116,15 +1176,15 @@ Rate limiting on incoming servlet requests using synchronous processing with Red
 <!-- Feature Module: Servlet Filter (Synchronous) -->
 <dependency>
     <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
-    <artifactId>servlet</artifactId>
-    <version>${version}</version>
+    <artifactId>starter-servlet</artifactId>
+    <version>${bucket4j-spring-boot-starter.version}</version>
 </dependency>
 
 <!-- Cache Module: Redis with Jedis -->
 <dependency>
-    <groupId>com.giffing.bucket4j.spring.boot.starter.cache</groupId>
+    <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
     <artifactId>cache-redis-jedis</artifactId>
-    <version>${version}</version>
+    <version>${bucket4j-spring-boot-starter.version}</version>
 </dependency>
 ----
 
@@ -1137,15 +1197,15 @@ Rate limiting on incoming reactive requests using asynchronous processing with R
 <!-- Feature Module: Webflux Filter (Asynchronous/Reactive) -->
 <dependency>
     <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
-    <artifactId>webflux</artifactId>
-    <version>${version}</version>
+    <artifactId>starter-webflux</artifactId>
+    <version>${bucket4j-spring-boot-starter.version}</version>
 </dependency>
 
 <!-- Cache Module: Redis with Lettuce (supports reactive) -->
 <dependency>
-    <groupId>com.giffing.bucket4j.spring.boot.starter.cache</groupId>
+    <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
     <artifactId>cache-redis-lettuce</artifactId>
-    <version>${version}</version>
+    <version>${bucket4j-spring-boot-starter.version}</version>
 </dependency>
 ----
 
@@ -1158,15 +1218,15 @@ Rate limiting on individual methods using synchronous AOP interception with Haze
 <!-- Feature Module: AOP for Method Annotations (Synchronous) -->
 <dependency>
     <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
-    <artifactId>aop</artifactId>
-    <version>${version}</version>
+    <artifactId>starter-aop</artifactId>
+    <version>${bucket4j-spring-boot-starter.version}</version>
 </dependency>
 
 <!-- Cache Module: Hazelcast -->
 <dependency>
-    <groupId>com.giffing.bucket4j.spring.boot.starter.cache</groupId>
+    <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
     <artifactId>cache-hazelcast</artifactId>
-    <version>${version}</version>
+    <version>${bucket4j-spring-boot-starter.version}</version>
 </dependency>
 ----
 
@@ -1179,22 +1239,22 @@ Using both servlet filter and method annotations (both synchronous) with JCache:
 <!-- Feature Module: Servlet Filter (Synchronous) -->
 <dependency>
     <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
-    <artifactId>servlet</artifactId>
-    <version>${version}</version>
+    <artifactId>starter-servlet</artifactId>
+    <version>${bucket4j-spring-boot-starter.version}</version>
 </dependency>
 
 <!-- Feature Module: AOP for Method Annotations (Synchronous) -->
 <dependency>
     <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
-    <artifactId>aop</artifactId>
-    <version>${version}</version>
+    <artifactId>starter-aop</artifactId>
+    <version>${bucket4j-spring-boot-starter.version}</version>
 </dependency>
 
 <!-- Cache Module: JCache -->
 <dependency>
-    <groupId>com.giffing.bucket4j.spring.boot.starter.cache</groupId>
+    <groupId>com.giffing.bucket4j.spring.boot.starter</groupId>
     <artifactId>cache-jcache</artifactId>
-    <version>${version}</version>
+    <version>${bucket4j-spring-boot-starter.version}</version>
 </dependency>
 ----
 
