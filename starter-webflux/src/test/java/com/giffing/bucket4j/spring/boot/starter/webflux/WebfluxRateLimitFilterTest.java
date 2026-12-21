@@ -98,7 +98,7 @@ class WebfluxRateLimitFilterTest {
     }
 
     @Test
-    void should_continue_and_run_post_checks_when_dry_run_would_reject() {
+    void should_continue_without_post_checks_when_dry_run_would_reject() {
         configuration.setDryRun(true);
         configuration.setStrategy(RateLimitConditionMatchingStrategy.ALL);
         configuration.setHttpResponseBody("rejected");
@@ -110,7 +110,7 @@ class WebfluxRateLimitFilterTest {
         verify(rateLimitCheck1).rateLimit(any(), any());
         verifyNoInteractions(rateLimitCheck2, rateLimitCheck3);
         verify(chain).filter(exchange);
-        verify(postRateLimitCheck).rateLimit(any(), any());
+        verifyNoInteractions(postRateLimitCheck);
         assertFalse(serverHttpResponse.getHeaders().containsHeader("Retry-After"));
         assertFalse(serverHttpResponse.getHeaders().containsHeader("Rejected"));
         verify(serverHttpResponse, never()).setStatusCode(any());

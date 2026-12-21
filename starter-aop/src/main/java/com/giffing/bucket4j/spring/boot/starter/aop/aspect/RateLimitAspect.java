@@ -147,7 +147,9 @@ public class RateLimitAspect {
             }
             // no rate limit - execute the surrounding method
             methodResult = joinPoint.proceed();
-            performPostRateLimit(rateLimitConfigResult, method, params, methodResult, annotationRateLimit);
+            if (consumedResult.allConsumed()) {
+                performPostRateLimit(rateLimitConfigResult, method, params, methodResult, annotationRateLimit);
+            }
         } else if (fallbackMethod != null) {
             return fallbackMethod.invoke(joinPoint.getTarget(), joinPoint.getArgs());
         } else {

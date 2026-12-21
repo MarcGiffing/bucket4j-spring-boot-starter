@@ -68,7 +68,7 @@ class RateLimitAspectTest {
     }
 
     @Test
-    void should_execute_method_and_post_check_instead_of_fallback_in_dry_run() {
+    void should_execute_method_without_post_check_or_fallback_in_dry_run() {
         RateLimitCheck<Method> check = (params, override) -> new RateLimitResultWrapper(RateLimitResult.rejectedResult());
         @SuppressWarnings("unchecked")
         PostRateLimitCheck<Method, Object> postCheck = mock(PostRateLimitCheck.class);
@@ -82,7 +82,7 @@ class RateLimitAspectTest {
         SyncService proxy = factory.getProxy();
 
         assertThat(proxy.call()).isEqualTo("result");
-        verify(postCheck).rateLimit(any(), eq("result"), any());
+        verifyNoInteractions(postCheck);
     }
 
     private static ProceedingJoinPoint interfaceMethodJoinPoint() throws NoSuchMethodException {

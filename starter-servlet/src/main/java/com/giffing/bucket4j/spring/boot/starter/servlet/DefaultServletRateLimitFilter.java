@@ -51,11 +51,10 @@ public class DefaultServletRateLimitFilter extends OncePerRequestFilter implemen
                         lowestRemaining = rateLimitResult;
                     }
                 } else {
+                    allConsumed = false;
                     if (filterConfig.isDryRun()) {
-                        log.info("dry-run; rate limit would reject request; uri:{}", request.getRequestURI());
-                        lowestRemaining = null;
+                        log.info("dry-run; rate limit would reject request; filter:{}", filterConfig.getUrl());
                     } else {
-                        allConsumed = false;
                         handleHttpResponseOnRateLimiting(response, rateLimitResult);
                     }
                     break;
@@ -66,20 +65,22 @@ public class DefaultServletRateLimitFilter extends OncePerRequestFilter implemen
             }
         }
 
-        if (allConsumed) {
-            if (lowestRemaining != null) {
+        if (allConsumed || filterConfig.isDryRun()) {
+            if (allConsumed && lowestRemaining != null) {
                 var headers = RateLimitHeaders.forConsumed(filterConfig.effectiveHeaderStyle(), lowestRemaining);
                 log.debug("add-rate-limit-headers;headers:{}", headers);
                 headers.forEach(response::setHeader);
             }
             filterChain.doFilter(request, response);
-            filterConfig.getPostRateLimitChecks()
+            if (allConsumed) {
+                filterConfig.getPostRateLimitChecks()
                     .forEach(rlc -> {
                         var result = rlc.rateLimit(request, response);
                         if (result != null) {
                             log.debug("post-rate-limit;remaining-tokens:{}", result.getRateLimitResult().getRemainingTokens());
                         }
                     });
+            }
         }
 
     }

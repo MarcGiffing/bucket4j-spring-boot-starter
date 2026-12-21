@@ -233,7 +233,7 @@ class AsyncRateLimitAspectTest {
     }
 
     @Test
-    void should_execute_all_async_return_types_and_post_checks_in_dry_run() {
+    void should_execute_all_async_return_types_without_post_checks_in_dry_run() {
         AtomicInteger checks = new AtomicInteger();
         AtomicInteger postChecks = new AtomicInteger();
         RateLimitCheck<Method> rejected = (params, override) -> {
@@ -256,7 +256,7 @@ class AsyncRateLimitAspectTest {
         assertThat(proxy.mono().block()).isEqualTo("target");
         assertThat(proxy.flux().collectList().block()).containsExactly("target");
         assertThat(checks).hasValue(3);
-        assertThat(postChecks).hasValue(3);
+        assertThat(postChecks).hasValue(0);
     }
 
     private void configureMethod(Method method, RateLimitService.RateLimitConfigresult<Method, Object> configResult) {

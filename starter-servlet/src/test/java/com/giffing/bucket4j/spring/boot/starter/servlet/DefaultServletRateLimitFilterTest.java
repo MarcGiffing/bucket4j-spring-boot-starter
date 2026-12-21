@@ -137,7 +137,7 @@ class DefaultServletRateLimitFilterTest {
     }
 
     @Test
-    void should_continue_and_run_post_checks_when_dry_run_would_reject() throws Exception {
+    void should_continue_without_post_checks_when_dry_run_would_reject() throws Exception {
         configuration.setDryRun(true);
         configuration.setStrategy(RateLimitConditionMatchingStrategy.ALL);
         configuration.setHttpResponseBody("rejected");
@@ -154,7 +154,7 @@ class DefaultServletRateLimitFilterTest {
 
         verify(rateLimitCheck1).rateLimit(any(), any());
         verifyNoInteractions(rateLimitCheck2, rateLimitCheck3);
-        verify(postCheck).rateLimit(any(), any());
+        verifyNoInteractions(postCheck);
     }
 
     @Test

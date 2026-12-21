@@ -79,7 +79,8 @@ public class AbstractReactiveFilter {
 
         var headerStyle = filterConfig.effectiveHeaderStyle();
         if (!rateLimitResult.isConsumed() && filterConfig.isDryRun()) {
-            log.info("dry-run; rate limit would reject request; uri:{}", exchange.getRequest().getURI());
+            log.info("dry-run; rate limit would reject request; filter:{}", filterConfig.getUrl());
+            return chain.apply(exchange);
         } else if (!rateLimitResult.isConsumed()) {
             // configured headers override the generated ones; headers which are already part of the response are kept
             Map<String, String> headers = new LinkedCaseInsensitiveMap<>();

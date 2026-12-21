@@ -139,7 +139,11 @@ public class AsyncRateLimitAspect {
                         }
                         return CompletableFuture.failedFuture(toRateLimitException(consumed, annotation));
                     }
-                    return invokeCompletionStage(joinPoint, method)
+                    var source = invokeCompletionStage(joinPoint, method);
+                    if (!consumed.allConsumed()) {
+                        return source;
+                    }
+                    return source
                             .thenCompose(result -> performPostRateLimit(configResult, method, params, result, override)
                                     .thenApply(ignored -> result));
                 });
@@ -170,7 +174,7 @@ public class AsyncRateLimitAspect {
                         return Mono.error(toRateLimitException(consumed, annotation));
                     }
                     var source = invokeMono(joinPoint, method);
-                    if (configResult.getPostRateLimitChecks().isEmpty()) {
+                    if (!consumed.allConsumed() || configResult.getPostRateLimitChecks().isEmpty()) {
                         return source;
                     }
                     return source
@@ -203,7 +207,7 @@ public class AsyncRateLimitAspect {
                         return Flux.error(toRateLimitException(consumed, annotation));
                     }
                     var source = invokeFlux(joinPoint, method);
-                    if (configResult.getPostRateLimitChecks().isEmpty()) {
+                    if (!consumed.allConsumed() || configResult.getPostRateLimitChecks().isEmpty()) {
                         return source;
                     }
                     var postRateLimitApplied = new AtomicBoolean();
