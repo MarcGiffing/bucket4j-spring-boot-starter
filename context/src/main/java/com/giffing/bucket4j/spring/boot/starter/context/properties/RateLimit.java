@@ -89,6 +89,12 @@ public class RateLimit implements Serializable {
                 && (policyExpression == null || StringUtils.hasText(policyExpression));
     }
 
+    @AssertTrue(message = "policy-expression cannot be combined with post-execute-condition")
+    @JsonIgnore
+    public boolean isPolicyPostExecuteValid() {
+        return policyExpression == null || postExecuteCondition == null;
+    }
+
     /**
      * The token inheritance strategy to use when replacing the configuration of a bucket
      */

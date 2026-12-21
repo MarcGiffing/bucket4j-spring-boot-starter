@@ -99,6 +99,9 @@ public class RateLimitService {
             if (!rl.isBandwidthSourceValid()) {
                 throw new IllegalArgumentException("Specify exactly one of bandwidths, policy, or policy-expression");
             }
+            if (!rl.isPolicyPostExecuteValid()) {
+                throw new IllegalArgumentException("policy-expression cannot be combined with post-execute-condition");
+            }
             Map<String, PreparedPolicy> preparedPolicies;
             PreparedPolicy inlinePolicy;
             if (rl.getPolicy() != null || rl.getPolicyExpression() != null) {

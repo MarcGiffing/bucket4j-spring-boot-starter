@@ -51,6 +51,15 @@ class RateLimitTest {
     }
 
     @Test
+    void disallows_dynamic_policy_with_post_execution() {
+        var rateLimit = RateLimit.builder().policyExpression("#tier").postExecuteCondition("true").build();
+        assertThat(rateLimit.isPolicyPostExecuteValid()).isFalse();
+        rateLimit.setPolicyExpression(null);
+        rateLimit.setPolicy("free");
+        assertThat(rateLimit.isPolicyPostExecuteValid()).isTrue();
+    }
+
+    @Test
     void buildersPreserveNoArgsDefaultsAndUseSeparateLists() {
         RateLimit built = RateLimit.builder().build();
         RateLimit another = RateLimit.builder().build();

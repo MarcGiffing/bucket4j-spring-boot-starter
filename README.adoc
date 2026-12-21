@@ -736,7 +736,7 @@ For example, annotate `call(String userId, String tier)` with `@RateLimiting(nam
 The tier must come from trusted application data. A filter may instead use a bean expression such as
 `policy-expression: "@planService.forRequest(#root)"`, with an application-provided `planService`.
 Exactly one of `bandwidths`, `policy`, or `policy-expression` is required. Unknown or empty policy names fail the request.
-The selection must remain stable between pre- and post-execution checks.
+`policy-expression` cannot be combined with `post-execute-condition`; use a fixed `policy` for post-execution checks.
 
 Each policy name and version has separate buckets. Increment its `version` when changing its bandwidths and
 deploy the updated configuration to all nodes; this starts fresh buckets rather than transferring existing tokens.

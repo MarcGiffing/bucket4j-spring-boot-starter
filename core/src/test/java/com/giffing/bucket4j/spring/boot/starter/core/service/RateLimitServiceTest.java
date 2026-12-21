@@ -40,22 +40,19 @@ class RateLimitServiceTest {
         service.setNamedPolicies(Map.of("free", policy(2, 1), "pro", policy(10, 3)));
         var proxy = mock(ProxyManagerWrapper.class);
         when(proxy.tryConsumeAndReturnRemaining(any())).thenReturn(consumedResult());
-        var limit = RateLimit.builder().policyExpression("@tiers.select(#tier)")
-                .postExecuteCondition("true").build();
+        var limit = RateLimit.builder().policyExpression("@tiers.select(#tier)").build();
         var checks = service.<String, String>configureRateLimit(policyConfig(limit, proxy));
         var free = new ExpressionParams<>("request").addParam("tier", "free");
         var pro = new ExpressionParams<>("request").addParam("tier", "pro");
 
         var freeResult = checks.getRateLimitChecks().get(0).rateLimit(free, null).getRateLimitResult();
         var proResult = checks.getRateLimitChecks().get(0).rateLimit(pro, null).getRateLimitResult();
-        checks.getPostRateLimitChecks().get(0).rateLimit(pro, "response", null);
-
         var requests = ArgumentCaptor.forClass(ConsumeRequest.class);
-        verify(proxy, times(3)).tryConsumeAndReturnRemaining(requests.capture());
+        verify(proxy, times(2)).tryConsumeAndReturnRemaining(requests.capture());
         assertThat(requests.getAllValues()).extracting(ConsumeRequest::key)
-                .containsExactly("user:policy:4:free:1", "user:policy:3:pro:3", "user:policy:3:pro:3");
+                .containsExactly("user:policy:4:free:1", "user:policy:3:pro:3");
         assertThat(requests.getAllValues()).extracting(r -> r.bucket().configuration().getBandwidths()[0].getCapacity())
-                .containsExactly(2L, 10L, 10L);
+                .containsExactly(2L, 10L);
         assertThat(freeResult.getPolicies().get(0).quota()).isEqualTo(2);
         assertThat(proResult.getPolicies().get(0).quota()).isEqualTo(10);
     }
@@ -70,6 +67,9 @@ class RateLimitServiceTest {
         assertThatThrownBy(() -> service.configureRateLimit(policyConfig(RateLimit.builder().policy("free")
                 .bandwidths(List.of(BandWidth.builder().capacity(1).time(1).unit(ChronoUnit.SECONDS).build())).build(), proxy)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("exactly one");
+        assertThatThrownBy(() -> service.configureRateLimit(policyConfig(RateLimit.builder()
+                .policyExpression("#tier").postExecuteCondition("true").build(), proxy)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("post-execute-condition");
         var check = service.<String, Object>configureRateLimit(policyConfig(
                 RateLimit.builder().policyExpression("#tier").build(), proxy)).getRateLimitChecks().get(0);
         assertThatThrownBy(() -> check.rateLimit(new ExpressionParams<>("request").addParam("tier", "missing"), null))
@@ -85,11 +85,15 @@ class RateLimitServiceTest {
         service.setNamedPolicies(Map.of("free", policy(2, 1)));
         var proxy = mock(ProxyManagerWrapper.class);
         when(proxy.tryConsumeAndReturnRemaining(any())).thenReturn(consumedResult());
-        var check = service.<String, Object>configureRateLimit(policyConfig(
-                RateLimit.builder().policy("free").build(), proxy)).getRateLimitChecks().get(0);
-        check.rateLimit(new ExpressionParams<>("request"), null);
+        var checks = service.<String, String>configureRateLimit(policyConfig(
+                RateLimit.builder().policy("free").postExecuteCondition("true").build(), proxy));
+        var params = new ExpressionParams<>("request");
+        checks.getRateLimitChecks().get(0).rateLimit(params, null);
+        checks.getPostRateLimitChecks().get(0).rateLimit(params, "response", null);
         var request = ArgumentCaptor.forClass(ConsumeRequest.class);
-        verify(proxy).tryConsumeAndReturnRemaining(request.capture());
+        verify(proxy, times(2)).tryConsumeAndReturnRemaining(request.capture());
+        assertThat(request.getAllValues()).extracting(ConsumeRequest::key)
+                .containsExactly("user:policy:4:free:1", "user:policy:4:free:1");
         assertThat(request.getValue().key()).isEqualTo("user:policy:4:free:1");
         assertThat(request.getValue().bucket().configuration().getBandwidths()[0].getCapacity()).isEqualTo(2);
     }
