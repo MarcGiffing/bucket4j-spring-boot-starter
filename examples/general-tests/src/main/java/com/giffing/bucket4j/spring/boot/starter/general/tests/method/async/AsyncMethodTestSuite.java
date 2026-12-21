@@ -7,6 +7,7 @@ import org.junit.platform.suite.api.Suite;
 @Suite
 @SelectClasses({
         AsyncMethodRateLimitTest.class,
+        AsyncMethodDryRunTest.class,
         AsyncMethodStartupFailureTest.class
 })
 public class AsyncMethodTestSuite {
