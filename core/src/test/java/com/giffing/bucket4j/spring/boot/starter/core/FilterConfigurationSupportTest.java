@@ -51,6 +51,7 @@ class FilterConfigurationSupportTest {
         var support = new FilterConfigurationSupport<Object, Object>(service, null, List.of(), Map.of());
         var filter = new Bucket4JConfiguration();
         filter.setUrl(" /api/.* ");
+        filter.setDryRun(true);
         filter.setHttpContentType("text/plain");
         filter.setHttpStatusCode(HttpStatus.FORBIDDEN);
         RateLimitCheck<Object> check = (params, override) -> null;
@@ -64,6 +65,7 @@ class FilterConfigurationSupportTest {
         var result = support.buildFilterConfig(filter, mock(ProxyManagerWrapper.class));
 
         assertThat(result.getUrl()).isEqualTo("/api/.*");
+        assertThat(result.isDryRun()).isTrue();
         assertThat(result.getHttpContentType()).isEqualTo("text/plain");
         assertThat(result.getHttpStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(result.getMetrics()).isSameAs(filter.getMetrics());

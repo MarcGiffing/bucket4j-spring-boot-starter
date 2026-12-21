@@ -41,10 +41,14 @@ public class AsyncRateLimitAspect {
     private final List<MetricHandler> metricHandlers;
     private final ImperativeTransactionState imperativeTransactionState;
     private final Map<String, RateLimitService.RateLimitConfigresult<Method, Object>> rateLimitConfigResults = new HashMap<>();
+    private final Set<String> dryRunMethods = new HashSet<>();
 
     @PostConstruct
     public void init() {
         for (MethodProperties methodProperty : bucket4JBootProperties.getMethods()) {
+            if (methodProperty.isDryRun()) {
+                dryRunMethods.add(methodProperty.getName());
+            }
             var proxyManagerWrapper = asyncCacheResolver.resolve(methodProperty.getCacheName(),
                     ProxyManagerProperties.merge(bucket4JBootProperties.getProxy(), methodProperty.getProxy()));
             var rateLimitConfig = RateLimitService.RateLimitConfig.<Method>builder()
@@ -129,7 +133,7 @@ public class AsyncRateLimitAspect {
                                           RateLimiting annotation) {
         return performRateLimit(configResult, method, params, override)
                 .thenCompose(consumed -> {
-                    if (!consumed.allConsumed()) {
+                    if (shouldReject(consumed, annotation)) {
                         if (fallbackMethod != null) {
                             return invokeCompletionStage(fallbackMethod, joinPoint.getTarget(), joinPoint.getArgs());
                         }
@@ -159,7 +163,7 @@ public class AsyncRateLimitAspect {
             }
             return Mono.fromFuture(performRateLimit(configResult, method, params, override))
                 .flatMap(consumed -> {
-                    if (!consumed.allConsumed()) {
+                    if (shouldReject(consumed, annotation)) {
                         if (fallbackMethod != null) {
                             return invokeMono(fallbackMethod, joinPoint.getTarget(), joinPoint.getArgs());
                         }
@@ -192,7 +196,7 @@ public class AsyncRateLimitAspect {
             }
             return Mono.fromFuture(performRateLimit(configResult, method, params, override))
                 .flatMapMany(consumed -> {
-                    if (!consumed.allConsumed()) {
+                    if (shouldReject(consumed, annotation)) {
                         if (fallbackMethod != null) {
                             return invokeFlux(fallbackMethod, joinPoint.getTarget(), joinPoint.getArgs());
                         }
@@ -220,6 +224,14 @@ public class AsyncRateLimitAspect {
                             .thenMany(Flux.empty())));
                 });
         });
+    }
+
+    private boolean shouldReject(RateLimitConsumedResult consumed, RateLimiting annotation) {
+        if (!consumed.allConsumed() && dryRunMethods.contains(annotation.name())) {
+            log.info("dry-run; rate limit would reject method; configuration:{}", annotation.name());
+            return false;
+        }
+        return !consumed.allConsumed();
     }
 
     private CompletableFuture<RateLimitConsumedResult> performRateLimit(

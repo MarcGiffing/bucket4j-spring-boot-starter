@@ -25,6 +25,11 @@ public class MethodProperties {
     private String cacheName;
 
     /**
+     * Evaluates the limit without rejecting method calls.
+     */
+    private boolean dryRun;
+
+    /**
      * The rate limit configuration
      */
     @NotNull

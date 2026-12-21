@@ -51,8 +51,13 @@ public class DefaultServletRateLimitFilter extends OncePerRequestFilter implemen
                         lowestRemaining = rateLimitResult;
                     }
                 } else {
-                    allConsumed = false;
-                    handleHttpResponseOnRateLimiting(response, rateLimitResult);
+                    if (filterConfig.isDryRun()) {
+                        log.info("dry-run; rate limit would reject request; uri:{}", request.getRequestURI());
+                        lowestRemaining = null;
+                    } else {
+                        allConsumed = false;
+                        handleHttpResponseOnRateLimiting(response, rateLimitResult);
+                    }
                     break;
                 }
                 if (filterConfig.getStrategy().equals(RateLimitConditionMatchingStrategy.FIRST)) {

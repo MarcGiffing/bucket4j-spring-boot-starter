@@ -14,6 +14,7 @@ import reactor.core.publisher.Mono;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -229,6 +230,33 @@ class AsyncRateLimitAspectTest {
         pendingCheck.complete(RateLimitResult.builder().consumed(true).remainingTokens(1).build());
         assertThat(result.join()).isEqualTo("result");
         verify(joinPoint, times(1)).proceed();
+    }
+
+    @Test
+    void should_execute_all_async_return_types_and_post_checks_in_dry_run() {
+        AtomicInteger checks = new AtomicInteger();
+        AtomicInteger postChecks = new AtomicInteger();
+        RateLimitCheck<Method> rejected = (params, override) -> {
+            checks.incrementAndGet();
+            return new RateLimitResultWrapper(CompletableFuture.completedFuture(RateLimitResult.rejectedResult()));
+        };
+        PostRateLimitCheck<Method, Object> postCheck = (params, result, override) -> {
+            postChecks.incrementAndGet();
+            return new RateLimitResultWrapper(CompletableFuture.completedFuture(RateLimitResult.rejectedResult()));
+        };
+        var dryRunAspect = new AsyncRateLimitAspect(null, null, null, List.of(), () -> false);
+        ReflectionTestUtils.setField(dryRunAspect, "rateLimitConfigResults", Map.of("test", config(List.of(rejected), List.of(postCheck))));
+        ReflectionTestUtils.setField(dryRunAspect, "dryRunMethods", Set.of("test"));
+        var factory = new AspectJProxyFactory(target);
+        factory.setProxyTargetClass(true);
+        factory.addAspect(dryRunAspect);
+        TestTarget proxy = factory.getProxy();
+
+        assertThat(proxy.futureWithFallback("input").join()).isEqualTo("target:input");
+        assertThat(proxy.mono().block()).isEqualTo("target");
+        assertThat(proxy.flux().collectList().block()).containsExactly("target");
+        assertThat(checks).hasValue(3);
+        assertThat(postChecks).hasValue(3);
     }
 
     private void configureMethod(Method method, RateLimitService.RateLimitConfigresult<Method, Object> configResult) {

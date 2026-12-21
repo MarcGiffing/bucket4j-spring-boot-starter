@@ -24,6 +24,8 @@ public class FilterConfiguration<R, P> {
 
     private RateLimitConditionMatchingStrategy strategy = RateLimitConditionMatchingStrategy.FIRST;
 
+    private boolean dryRun;
+
     /**
      * The url on which the filter should listen.
      */

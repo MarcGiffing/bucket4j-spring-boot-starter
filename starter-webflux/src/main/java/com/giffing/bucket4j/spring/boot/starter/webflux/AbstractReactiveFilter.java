@@ -78,7 +78,9 @@ public class AbstractReactiveFilter {
                 rateLimitResult.getNanosToWaitForReset());
 
         var headerStyle = filterConfig.effectiveHeaderStyle();
-        if (!rateLimitResult.isConsumed()) {
+        if (!rateLimitResult.isConsumed() && filterConfig.isDryRun()) {
+            log.info("dry-run; rate limit would reject request; uri:{}", exchange.getRequest().getURI());
+        } else if (!rateLimitResult.isConsumed()) {
             // configured headers override the generated ones; headers which are already part of the response are kept
             Map<String, String> headers = new LinkedCaseInsensitiveMap<>();
             headers.putAll(RateLimitHeaders.forRejected(headerStyle, rateLimitResult));
@@ -99,9 +101,11 @@ public class AbstractReactiveFilter {
                 return Mono.error(new ReactiveRateLimitException(filterConfig.getHttpStatusCode(), null));
             }
         }
-        var headers = RateLimitHeaders.forConsumed(headerStyle, rateLimitResult);
-        log.debug("add-rate-limit-headers;headers:{}", headers);
-        headers.forEach((name, value) -> response.getHeaders().set(name, value));
+        if (rateLimitResult.isConsumed()) {
+            var headers = RateLimitHeaders.forConsumed(headerStyle, rateLimitResult);
+            log.debug("add-rate-limit-headers;headers:{}", headers);
+            headers.forEach((name, value) -> response.getHeaders().set(name, value));
+        }
 
         return chain.apply(exchange)
                 .then(Mono.defer(() ->

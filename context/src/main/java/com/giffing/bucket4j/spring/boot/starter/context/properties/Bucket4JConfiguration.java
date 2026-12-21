@@ -47,6 +47,11 @@ public class Bucket4JConfiguration implements Serializable {
     private RateLimitConditionMatchingStrategy strategy = RateLimitConditionMatchingStrategy.FIRST;
 
     /**
+     * Evaluates the limit without rejecting requests.
+     */
+    private boolean dryRun;
+
+    /**
      * The URL to which the filter should be registered
      */
     @NotBlank
