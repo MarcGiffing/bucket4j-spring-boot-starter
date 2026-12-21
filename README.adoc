@@ -697,6 +697,50 @@ Bucket4j only provides the remaining tokens and reset time of the whole bucket, 
 [[features]]
 == Features
 
+=== Named policies
+
+Define bandwidths once and select them with `policy` or a `policy-expression` (SpEL):
+
+[source,yaml]
+----
+bucket4j:
+  cache-provider: caffeine
+  policies:
+    free:
+      version: 1
+      bandwidths:
+        - capacity: 10
+          time: 1
+          unit: minutes
+    pro:
+      version: 1
+      bandwidths:
+        - capacity: 100
+          time: 1
+          unit: minutes
+  filters:
+    - cache-name: buckets
+      url: ^/api/.*
+      rate-limits:
+        - cache-key: getRemoteAddr()
+          policy: free
+  methods:
+    - name: per-user
+      cache-name: buckets
+      rate-limit:
+        cache-key: "#userId"
+        policy-expression: "#tier"
+----
+
+For example, annotate `call(String userId, String tier)` with `@RateLimiting(name = "per-user")`.
+The tier must come from trusted application data. A filter may instead use a bean expression such as
+`policy-expression: "@planService.forRequest(#root)"`, with an application-provided `planService`.
+Exactly one of `bandwidths`, `policy`, or `policy-expression` is required. Unknown or empty policy names fail the request.
+The selection must remain stable between pre- and post-execution checks.
+
+Each policy name and version has separate buckets. Increment its `version` when changing its bandwidths and
+deploy the updated configuration to all nodes; this starts fresh buckets rather than transferring existing tokens.
+
 [[dynamic_config_updates]]
 === Dynamically updating rate limits (experimental)
 

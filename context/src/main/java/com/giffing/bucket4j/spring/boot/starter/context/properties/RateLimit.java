@@ -1,5 +1,6 @@
 package com.giffing.bucket4j.spring.boot.starter.context.properties;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.giffing.bucket4j.spring.boot.starter.context.ExecutePredicateDefinition;
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimitOverride;
 import com.giffing.bucket4j.spring.boot.starter.context.constraintvalidations.ValidBandWidthIds;
@@ -7,8 +8,8 @@ import com.giffing.bucket4j.spring.boot.starter.context.constraintvalidations.Va
 import io.github.bucket4j.TokensInheritanceStrategy;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
 
@@ -16,6 +17,7 @@ import java.io.Serializable;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import org.springframework.util.StringUtils;
 
 @Data
 @Builder(toBuilder = true)
@@ -67,9 +69,25 @@ public class RateLimit implements Serializable {
     @Builder.Default
     private Integer numTokens = 1;
 
-    @NotEmpty
+    /**
+     * Name of a reusable policy, or an expression selecting one per request.
+     */
+    private String policy;
+    private String policyExpression;
+
+    @NotNull
     @Builder.Default
     private List<@NotNull @Valid BandWidth> bandwidths = new ArrayList<>();
+
+    @AssertTrue(message = "Specify exactly one of bandwidths, policy, or policy-expression")
+    @JsonIgnore
+    public boolean isBandwidthSourceValid() {
+        int sources = (bandwidths != null && !bandwidths.isEmpty() ? 1 : 0)
+                + (StringUtils.hasText(policy) ? 1 : 0)
+                + (StringUtils.hasText(policyExpression) ? 1 : 0);
+        return sources == 1 && (policy == null || StringUtils.hasText(policy))
+                && (policyExpression == null || StringUtils.hasText(policyExpression));
+    }
 
     /**
      * The token inheritance strategy to use when replacing the configuration of a bucket

@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.HashSet;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicReference;
@@ -34,6 +35,10 @@ import java.util.stream.Collectors;
 public class RateLimitService {
 
     private final ExpressionService expressionService;
+
+    @Setter
+    @NonNull
+    private Map<String, NamedPolicy> namedPolicies = Map.of();
 
     /**
      * Clock to calculate the next aligned refill of {@link RefillSpeed#INTERVAL_ALIGNED} bandwidths.
@@ -91,10 +96,29 @@ public class RateLimitService {
         List<PostRateLimitCheck<R, P>> postRateLimitChecks = new ArrayList<>();
         rateLimitConfig.getRateLimits().forEach(rl -> {
             log.debug("RL: {}", rl.toString());
-            var bucketConfiguration = createBucketConfigurationSupplier(rl);
+            if (!rl.isBandwidthSourceValid()) {
+                throw new IllegalArgumentException("Specify exactly one of bandwidths, policy, or policy-expression");
+            }
+            Map<String, PreparedPolicy> preparedPolicies;
+            PreparedPolicy inlinePolicy;
+            if (rl.getPolicy() != null || rl.getPolicyExpression() != null) {
+                if (rl.getPolicy() != null) {
+                    var policy = namedPolicies.get(rl.getPolicy());
+                    if (policy == null) {
+                        throw new IllegalArgumentException("Unknown rate limit policy: " + rl.getPolicy());
+                    }
+                    preparedPolicies = Map.of(rl.getPolicy(), preparePolicy(rl, policy.getBandwidths(), policy.getVersion()));
+                } else {
+                    preparedPolicies = namedPolicies.entrySet().stream().collect(Collectors.toMap(
+                            Map.Entry::getKey, entry -> preparePolicy(rl, entry.getValue().getBandwidths(), entry.getValue().getVersion())));
+                }
+                inlinePolicy = null;
+            } else {
+                preparedPolicies = Map.of();
+                inlinePolicy = preparePolicy(rl, rl.getBandwidths(), 0);
+            }
             var executionPredicate = prepareExecutionPredicates(rl, executePredicates);
             var skipPredicate = prepareSkipPredicates(rl, executePredicates);
-            var policies = RateLimitPolicy.of(rl.getBandwidths());
 
             RateLimitCheck<R> rlc = (expressionParams, overridableRateLimit) -> {
 
@@ -105,10 +129,11 @@ public class RateLimitService {
                 boolean isEstimation = rlToUse.getPostExecuteCondition() != null;
                 RateLimitResultWrapper rateLimitResultWrapper = null;
                 if (!skipRateLimit) {
-
+                    var name = resolvePolicyName(rlToUse, expressionParams);
+                    var selected = name == null ? inlinePolicy : requirePolicy(preparedPolicies, name);
                     rateLimitResultWrapper = withPolicies(
-                            tryConsume(rateLimitConfig, expressionParams, rlToUse, isEstimation, bucketConfiguration, false),
-                            policies);
+                            tryConsume(rateLimitConfig, expressionParams, rlToUse, isEstimation, selected, false, name),
+                            selected.headers());
                 }
                 return rateLimitResultWrapper;
             };
@@ -128,7 +153,9 @@ public class RateLimitService {
                     boolean isEstimation = false;
                     RateLimitResultWrapper rateLimitResultWrapper = null;
                     if (!skipRateLimit) {
-                        rateLimitResultWrapper = tryConsume(rateLimitConfig, expressionParams, rlToUse, isEstimation, bucketConfiguration, true);
+                        var name = resolvePolicyName(rlToUse, expressionParams);
+                        var selected = name == null ? inlinePolicy : requirePolicy(preparedPolicies, name);
+                        rateLimitResultWrapper = tryConsume(rateLimitConfig, expressionParams, rlToUse, isEstimation, selected, true, name);
                     }
                     return rateLimitResultWrapper;
                 };
@@ -138,6 +165,42 @@ public class RateLimitService {
         });
 
         return new RateLimitConfigresult<>(rateLimitChecks, postRateLimitChecks);
+    }
+
+    private record PreparedPolicy(Supplier<BucketConfiguration> configuration, List<RateLimitPolicy> headers, long version) {
+    }
+
+    private PreparedPolicy preparePolicy(RateLimit rateLimit, List<BandWidth> bandwidths, long version) {
+        var ids = new HashSet<String>();
+        for (var bandwidth : bandwidths) {
+            var id = bandwidth.getId();
+            if ((id != null || rateLimit.getTokensInheritanceStrategy() != io.github.bucket4j.TokensInheritanceStrategy.RESET)
+                    && !ids.add(id)) {
+                throw new IllegalArgumentException("Duplicate bandwidth id in rate limit policy: " + id);
+            }
+        }
+        var effective = rateLimit.copy();
+        effective.setBandwidths(bandwidths);
+        return new PreparedPolicy(createBucketConfigurationSupplier(effective), RateLimitPolicy.of(bandwidths), version);
+    }
+
+    private <R> String resolvePolicyName(RateLimit rateLimit, ExpressionParams<R> params) {
+        if (rateLimit.getPolicyExpression() == null) {
+            return rateLimit.getPolicy();
+        }
+        var name = expressionService.parseString(rateLimit.getPolicyExpression(), params);
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("Rate limit policy expression returned an empty name");
+        }
+        return name;
+    }
+
+    private static PreparedPolicy requirePolicy(Map<String, PreparedPolicy> policies, String name) {
+        var policy = policies.get(name);
+        if (policy == null) {
+            throw new IllegalArgumentException("Unknown rate limit policy: " + name);
+        }
+        return policy;
     }
 
     /**
@@ -154,7 +217,7 @@ public class RateLimitService {
                 .thenApply(result -> result == null ? null : result.toBuilder().policies(policies).build()));
     }
 
-    private <R> RateLimitResultWrapper tryConsume(RateLimitConfig<R> rateLimitConfig, ExpressionParams<R> expressionParams, RateLimit rlToUse, boolean isEstimation, Supplier<BucketConfiguration> bucketConfigurationSupplier, boolean postCheck) {
+    private <R> RateLimitResultWrapper tryConsume(RateLimitConfig<R> rateLimitConfig, ExpressionParams<R> expressionParams, RateLimit rlToUse, boolean isEstimation, PreparedPolicy policy, boolean postCheck, String policyName) {
         RateLimitResultWrapper rateLimitResultWrapper;
         var metricHandlers = rateLimitConfig.getMetricHandlers();
         var cacheName = rateLimitConfig.getCacheName();
@@ -162,9 +225,12 @@ public class RateLimitService {
         var keyFunction = rateLimitConfig.getKeyFunction();
         var proxyWrapper = rateLimitConfig.getProxyWrapper();
         var configVersion = rateLimitConfig.getConfigVersion();
-        var bucketConfiguration = bucketConfigurationSupplier.get();
+        var bucketConfiguration = policy.configuration().get();
 
         var key = keyFunction.apply(rlToUse, expressionParams);
+        if (policyName != null) {
+            key = key + ":policy:" + policyName.length() + ":" + policyName + ":" + policy.version();
+        }
         var metricBucketListener = createMetricListener(cacheName, metrics, metricHandlers, expressionParams);
         // waiting is only possible on the consumption of the pre check without estimation (validated by @ValidMaxWaitTime)
         var maxWaitTime = isEstimation || postCheck ? null : rlToUse.getMaxWaitTime();
