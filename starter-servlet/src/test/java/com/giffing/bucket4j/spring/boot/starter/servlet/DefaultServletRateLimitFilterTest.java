@@ -137,6 +137,27 @@ class DefaultServletRateLimitFilterTest {
     }
 
     @Test
+    void should_continue_without_post_checks_when_dry_run_would_reject() throws Exception {
+        configuration.setDryRun(true);
+        configuration.setStrategy(RateLimitConditionMatchingStrategy.ALL);
+        configuration.setHttpResponseBody("rejected");
+        configuration.setHttpResponseHeaders(Map.of("Rejected", "true"));
+        PostRateLimitCheck<HttpServletRequest, HttpServletResponse> postCheck = mock(PostRateLimitCheck.class);
+        configuration.setPostRateLimitChecks(List.of(postCheck));
+        when(rateLimitCheck1.rateLimit(any(), any())).thenReturn(new RateLimitResultWrapper(RateLimitResult.rejectedResult()));
+
+        standaloneSetup(new TestController()).addFilters(filter).build()
+                .perform(get("/test"))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("Retry-After"))
+                .andExpect(header().doesNotExist("Rejected"));
+
+        verify(rateLimitCheck1).rateLimit(any(), any());
+        verifyNoInteractions(rateLimitCheck2, rateLimitCheck3);
+        verifyNoInteractions(postCheck);
+    }
+
+    @Test
     void should_hide_rate_limit_headers_independent_of_style() throws Exception {
         configuration.setHeaderStyle(RateLimitHeaderStyle.BOTH);
         configuration.setHideHttpResponseHeaders(true);

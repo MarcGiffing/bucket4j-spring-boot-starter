@@ -28,4 +28,18 @@ class BandWidthBindingTest {
         assertThat(bandWidth.getZone()).isEqualTo(ZoneId.of("Europe/Berlin"));
         assertThat(bandWidth.isAdaptiveInitialTokens()).isTrue();
     }
+
+    @Test
+    void should_bind_dry_run_for_filters_and_methods() {
+        var source = new MapConfigurationPropertySource(Map.of(
+                "bucket4j.filters[0].dry-run", "true",
+                "bucket4j.methods[0].dry-run", "true"));
+
+        var properties = new Binder(source).bind("bucket4j", Bucket4JBootProperties.class).get();
+
+        assertThat(properties.getFilters().get(0).isDryRun()).isTrue();
+        assertThat(properties.getMethods().get(0).isDryRun()).isTrue();
+        assertThat(new Bucket4JConfiguration().isDryRun()).isFalse();
+        assertThat(new MethodProperties().isDryRun()).isFalse();
+    }
 }

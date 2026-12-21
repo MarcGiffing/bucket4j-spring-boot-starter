@@ -8,6 +8,7 @@ import org.junit.platform.suite.api.Suite;
 @SelectClasses({
         MethodRateLimitTest.class,
         MethodPostOverrideTest.class,
+        MethodDryRunTest.class,
         NoCacheFoundTest.class,
         RateLimitConfigurationStartupFailuresTest.class,
         Bucket4jDisabledTest.class

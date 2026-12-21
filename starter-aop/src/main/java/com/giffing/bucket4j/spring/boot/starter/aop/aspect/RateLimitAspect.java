@@ -45,10 +45,14 @@ public class RateLimitAspect {
     private final ApplicationContext applicationContext;
 
     private final Map<String, RateLimitService.RateLimitConfigresult<Method, Object>> rateLimitConfigResults = new HashMap<>();
+    private final Set<String> dryRunMethods = new HashSet<>();
 
     @PostConstruct
     public void init() {
         for (var methodProperty : bucket4JBootProperties.getMethods()) {
+            if (methodProperty.isDryRun()) {
+                dryRunMethods.add(methodProperty.getName());
+            }
             var proxyManagerWrapper = syncCacheResolver.resolve(methodProperty.getCacheName(),
                     ProxyManagerProperties.merge(bucket4JBootProperties.getProxy(), methodProperty.getProxy()));
             var rateLimitConfig = RateLimitService.RateLimitConfig.<Method>builder()
@@ -137,10 +141,15 @@ public class RateLimitAspect {
 
         Object methodResult;
 
-        if (consumedResult.allConsumed()) {
+        if (consumedResult.allConsumed() || dryRunMethods.contains(rateLimitAnnotation.name())) {
+            if (!consumedResult.allConsumed()) {
+                log.info("dry-run; rate limit would reject method; configuration:{}", rateLimitAnnotation.name());
+            }
             // no rate limit - execute the surrounding method
             methodResult = joinPoint.proceed();
-            performPostRateLimit(rateLimitConfigResult, method, params, methodResult, annotationRateLimit);
+            if (consumedResult.allConsumed()) {
+                performPostRateLimit(rateLimitConfigResult, method, params, methodResult, annotationRateLimit);
+            }
         } else if (fallbackMethod != null) {
             return fallbackMethod.invoke(joinPoint.getTarget(), joinPoint.getArgs());
         } else {

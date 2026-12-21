@@ -16,6 +16,7 @@ import org.junit.platform.suite.api.Suite;
         RateLimitHeaderStyleTest.class,
         SkipConditionTest.class,
         ExecuteConditionTest.class,
+        ServletDryRunTest.class,
         Bucket4jDisabledTest.class
 })
 public class ServletTestSuite {

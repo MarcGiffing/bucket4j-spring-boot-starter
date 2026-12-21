@@ -34,6 +34,14 @@ class AopResultCompatibilityTest {
     }
 
     @Test
+    void should_continue_method_when_configured_for_dry_run() throws Throwable {
+        var fixture = fixture(new RateLimitResultWrapper(denied()), List.of(), true);
+        assertThat(fixture.aspect().processMethodsAnnotatedWithRateLimitAnnotation(fixture.joinPoint()))
+                .isEqualTo("executed");
+        verify(fixture.joinPoint()).proceed();
+    }
+
+    @Test
     void should_fail_before_method_when_result_is_asynchronous() throws Throwable {
         var fixture = fixture(new RateLimitResultWrapper(CompletableFuture.completedFuture(denied())), List.of());
         assertThatThrownBy(() -> fixture.aspect().processMethodsAnnotatedWithRateLimitAnnotation(fixture.joinPoint()))
@@ -72,6 +80,11 @@ class AopResultCompatibilityTest {
 
     private static Fixture fixture(RateLimitResultWrapper result, List<PostRateLimitCheck<Method, Object>> postChecks)
             throws Throwable {
+        return fixture(result, postChecks, false);
+    }
+
+    private static Fixture fixture(RateLimitResultWrapper result, List<PostRateLimitCheck<Method, Object>> postChecks,
+                                   boolean dryRun) throws Throwable {
         var service = mock(RateLimitService.class);
         var resolver = mock(SyncCacheResolver.class);
         when(resolver.resolve(eq("buckets"), any())).thenReturn(mock(ProxyManagerWrapper.class));
@@ -85,6 +98,7 @@ class AopResultCompatibilityTest {
         methodProperties.setName("test");
         methodProperties.setCacheName("buckets");
         methodProperties.setRateLimit(new RateLimit());
+        methodProperties.setDryRun(dryRun);
         var properties = new Bucket4JBootProperties();
         properties.setMethods(List.of(methodProperties));
         var applicationContext = mock(ApplicationContext.class);

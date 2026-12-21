@@ -77,6 +77,7 @@ class Bucket4JConfigurationTest {
     @Test
     void serializationTest() throws JacksonException {
         //validate that the config still contains all the same data after serializing and deserializing
+        config.setDryRun(true);
         ObjectMapper mapper = new ObjectMapper();
         String serialized = mapper.writeValueAsString(config);
         Bucket4JConfiguration deserialized = mapper.readValue(serialized, Bucket4JConfiguration.class);

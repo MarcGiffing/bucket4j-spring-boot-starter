@@ -1,15 +1,23 @@
 package com.giffing.bucket4j.spring.boot.starter.aop.aspect;
 
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimiting;
+import com.giffing.bucket4j.spring.boot.starter.context.RateLimitCheck;
+import com.giffing.bucket4j.spring.boot.starter.context.RateLimitResult;
+import com.giffing.bucket4j.spring.boot.starter.context.RateLimitResultWrapper;
+import com.giffing.bucket4j.spring.boot.starter.context.PostRateLimitCheck;
 import com.giffing.bucket4j.spring.boot.starter.core.cache.SyncCacheResolver;
+import com.giffing.bucket4j.spring.boot.starter.core.service.RateLimitService;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.reflect.MethodSignature;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.context.ApplicationContext;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.lang.reflect.Method;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -59,6 +67,24 @@ class RateLimitAspectTest {
                 .hasMessageContaining("requires starter-async-aop and an AsyncCacheResolver");
     }
 
+    @Test
+    void should_execute_method_without_post_check_or_fallback_in_dry_run() {
+        RateLimitCheck<Method> check = (params, override) -> new RateLimitResultWrapper(RateLimitResult.rejectedResult());
+        @SuppressWarnings("unchecked")
+        PostRateLimitCheck<Method, Object> postCheck = mock(PostRateLimitCheck.class);
+        var config = RateLimitService.RateLimitConfigresult.<Method, Object>builder()
+                .rateLimitChecks(List.of(check)).postRateLimitChecks(List.of(postCheck)).build();
+        var aspect = new RateLimitAspect(null, null, mock(SyncCacheResolver.class), List.of(), mock(ApplicationContext.class));
+        ReflectionTestUtils.setField(aspect, "rateLimitConfigResults", Map.of("test", config));
+        ReflectionTestUtils.setField(aspect, "dryRunMethods", Set.of("test"));
+        var factory = new AspectJProxyFactory(new SyncService());
+        factory.addAspect(aspect);
+        SyncService proxy = factory.getProxy();
+
+        assertThat(proxy.call()).isEqualTo("result");
+        verifyNoInteractions(postCheck);
+    }
+
     private static ProceedingJoinPoint interfaceMethodJoinPoint() throws NoSuchMethodException {
         var joinPoint = mock(ProceedingJoinPoint.class);
         var signature = mock(MethodSignature.class);
@@ -78,6 +104,17 @@ class RateLimitAspectTest {
         @RateLimiting(name = "test")
         public CompletableFuture<String> call() {
             return CompletableFuture.completedFuture("result");
+        }
+    }
+
+    static class SyncService {
+        @RateLimiting(name = "test", fallbackMethodName = "fallback")
+        public String call() {
+            return "result";
+        }
+
+        public String fallback() {
+            return "fallback";
         }
     }
 }

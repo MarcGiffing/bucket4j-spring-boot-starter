@@ -91,6 +91,7 @@ public class FilterConfigurationSupport<R, P> {
         filterConfig.setUrl(config.getUrl().strip());
         filterConfig.setOrder(config.getFilterOrder());
         filterConfig.setStrategy(config.getStrategy());
+        filterConfig.setDryRun(config.isDryRun());
         filterConfig.setHttpContentType(config.getHttpContentType());
         filterConfig.setHttpResponseBody(config.getHttpResponseBody());
         filterConfig.setHttpStatusCode(config.getHttpStatusCode());
