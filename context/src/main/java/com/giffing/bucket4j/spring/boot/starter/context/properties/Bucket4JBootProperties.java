@@ -15,6 +15,8 @@ import org.springframework.validation.annotation.Validated;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -74,6 +76,12 @@ public class Bucket4JBootProperties {
      */
     @NotNull
     private List<@NotNull @Valid MethodProperties> methods = new ArrayList<>();
+
+    /**
+     * Reusable bandwidth policies referenced by filters and methods.
+     */
+    @NotNull
+    private Map<@NotBlank String, @NotNull @Valid NamedPolicy> policies = new LinkedHashMap<>();
 
     /**
      * Configuration for caching filter configurations.

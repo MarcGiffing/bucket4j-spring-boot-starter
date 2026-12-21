@@ -92,6 +92,7 @@ public class Bucket4jStartupCheckConfiguration {
                     String cacheKeyExpression = StringUtils.hasText(rateLimitingAnnotation.cacheKey())
                             ? rateLimitingAnnotation.cacheKey() : rateLimit.getCacheKey();
                     assertValidExpression(rateLimitClass, method, cacheKeyExpression);
+                    assertValidExpression(rateLimitClass, method, rateLimit.getPolicyExpression());
 
                     assertValidFallbackMethod(rateLimitClass, method, rateLimitingAnnotation);
                 }

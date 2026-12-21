@@ -5,6 +5,9 @@ import com.giffing.bucket4j.spring.boot.starter.context.RateLimitOverride;
 import com.giffing.bucket4j.spring.boot.starter.context.RefillSpeed;
 import io.github.bucket4j.TokensInheritanceStrategy;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -14,6 +17,47 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class RateLimitTest {
+
+    @Test
+    void binds_named_policies_and_references() {
+        var source = new MapConfigurationPropertySource(Map.of(
+                "bucket4j.policies.free.bandwidths[0].capacity", "10",
+                "bucket4j.policies.free.bandwidths[0].time", "1",
+                "bucket4j.policies.free.bandwidths[0].unit", "minutes",
+                "bucket4j.filters[0].rate-limits[0].policy", "free",
+                "bucket4j.methods[0].name", "api",
+                "bucket4j.methods[0].cache-name", "buckets",
+                "bucket4j.methods[0].rate-limit.policy-expression", "#tier"));
+        var properties = new Binder(source).bind("bucket4j", Bindable.of(Bucket4JBootProperties.class)).get();
+
+        assertThat(properties.getPolicies().get("free").getBandwidths().get(0).getCapacity()).isEqualTo(10);
+        assertThat(properties.getFilters().get(0).getRateLimits().get(0).getPolicy()).isEqualTo("free");
+        assertThat(properties.getMethods().get(0).getRateLimit().getPolicyExpression()).isEqualTo("#tier");
+    }
+
+    @Test
+    void requires_exactly_one_bandwidth_source() {
+        var rateLimit = new RateLimit();
+        assertThat(rateLimit.isBandwidthSourceValid()).isFalse();
+        rateLimit.setPolicy("free");
+        assertThat(rateLimit.isBandwidthSourceValid()).isTrue();
+        rateLimit.setPolicyExpression("#tier");
+        assertThat(rateLimit.isBandwidthSourceValid()).isFalse();
+        rateLimit.setPolicyExpression(null);
+        rateLimit.getBandwidths().add(new BandWidth());
+        assertThat(rateLimit.isBandwidthSourceValid()).isFalse();
+        rateLimit.setPolicy(" ");
+        assertThat(rateLimit.isBandwidthSourceValid()).isFalse();
+    }
+
+    @Test
+    void disallows_dynamic_policy_with_post_execution() {
+        var rateLimit = RateLimit.builder().policyExpression("#tier").postExecuteCondition("true").build();
+        assertThat(rateLimit.isPolicyPostExecuteValid()).isFalse();
+        rateLimit.setPolicyExpression(null);
+        rateLimit.setPolicy("free");
+        assertThat(rateLimit.isPolicyPostExecuteValid()).isTrue();
+    }
 
     @Test
     void buildersPreserveNoArgsDefaultsAndUseSeparateLists() {

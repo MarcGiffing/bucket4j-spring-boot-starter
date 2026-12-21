@@ -2,6 +2,7 @@ package com.giffing.bucket4j.spring.boot.starter.autoconfigure.service;
 
 import com.giffing.bucket4j.spring.boot.starter.core.service.ExpressionService;
 import com.giffing.bucket4j.spring.boot.starter.core.service.RateLimitService;
+import com.giffing.bucket4j.spring.boot.starter.context.properties.Bucket4JBootProperties;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
@@ -41,9 +42,10 @@ public class ServiceConfiguration {
     }
 
     @Bean
-    RateLimitService rateLimitService(ExpressionService expressionService,
+    RateLimitService rateLimitService(ExpressionService expressionService, Bucket4JBootProperties properties,
                                       @Qualifier(BUCKET4J_SCHEDULER) ObjectProvider<ScheduledExecutorService> scheduler) {
         var rateLimitService = new RateLimitService(expressionService);
+        rateLimitService.setNamedPolicies(properties.getPolicies());
         rateLimitService.setMaxWaitScheduler(scheduler::getObject);
         return rateLimitService;
     }
