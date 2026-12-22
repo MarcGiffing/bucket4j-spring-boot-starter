@@ -2,6 +2,7 @@ package com.giffing.bucket4j.spring.boot.starter.core;
 
 import com.giffing.bucket4j.spring.boot.starter.context.CacheErrorStrategy;
 import com.giffing.bucket4j.spring.boot.starter.context.ExecutePredicate;
+import com.giffing.bucket4j.spring.boot.starter.context.FilterMethod;
 import com.giffing.bucket4j.spring.boot.starter.context.KeyFilter;
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimitHeaderStyle;
 import com.giffing.bucket4j.spring.boot.starter.context.metrics.MetricHandler;
@@ -64,6 +65,7 @@ public class FilterConfigurationSupport<R, P> {
                 .executePredicates(executePredicates)
                 .cacheName(config.getCacheName())
                 .configVersion(config.getBucket4JVersionNumber())
+                .reactiveKeyUrl(config.getFilterMethod() == FilterMethod.WEBFLUX ? config.getUrl() : null)
                 .keyFunction((rl, sr) -> {
                     KeyFilter<R> keyFilter = rateLimitService.getKeyFilter(config.getUrl(), rl);
                     return keyFilter.key(sr);

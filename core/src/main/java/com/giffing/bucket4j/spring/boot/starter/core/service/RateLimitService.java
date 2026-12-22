@@ -14,6 +14,7 @@ import io.github.bucket4j.BucketConfiguration;
 import io.github.bucket4j.ConfigurationBuilder;
 import lombok.*;
 import lombok.extern.slf4j.Slf4j;
+import reactor.core.publisher.Mono;
 
 import java.lang.reflect.InvocationTargetException;
 import java.time.*;
@@ -69,6 +70,7 @@ public class RateLimitService {
         @NonNull
         private Metrics metrics;
         private long configVersion;
+        private String reactiveKeyUrl;
         @NonNull
         @Builder.Default
         private CacheErrorStrategy onCacheError = CacheErrorStrategy.THROW;
@@ -112,7 +114,32 @@ public class RateLimitService {
                 }
                 return rateLimitResultWrapper;
             };
-            rateLimitChecks.add(rlc);
+            if (rateLimitConfig.getReactiveKeyUrl() == null) {
+                rateLimitChecks.add(rlc);
+            } else {
+                rateLimitChecks.add(new ReactiveRateLimitCheck<>() {
+                    @Override
+                    public RateLimitResultWrapper rateLimit(ExpressionParams<R> params, RateLimitOverride override) {
+                        return rlc.rateLimit(params, override);
+                    }
+
+                    @Override
+                    public Mono<RateLimitResultWrapper> rateLimitReactive(ExpressionParams<R> params, RateLimitOverride override) {
+                        return Mono.defer(() -> {
+                            var effective = rl.copy();
+                            effective.applyOverride(override);
+                            if (performSkipRateLimitCheck(effective, executionPredicate, skipPredicate, params)) {
+                                return Mono.empty();
+                            }
+                            return ReactiveKeySupport.key(expressionService, rateLimitConfig.getReactiveKeyUrl(), effective, params)
+                                    .flatMap(key -> Mono.justOrEmpty(withPolicies(
+                                            tryConsume(rateLimitConfig, params, effective,
+                                                    effective.getPostExecuteCondition() != null, bucketConfiguration, false, key),
+                                            policies)));
+                        });
+                    }
+                });
+            }
 
 
             if (rl.getPostExecuteCondition() != null) {
@@ -132,7 +159,30 @@ public class RateLimitService {
                     }
                     return rateLimitResultWrapper;
                 };
-                postRateLimitChecks.add(postRlc);
+                if (rateLimitConfig.getReactiveKeyUrl() == null) {
+                    postRateLimitChecks.add(postRlc);
+                } else {
+                    postRateLimitChecks.add(new ReactivePostRateLimitCheck<>() {
+                        @Override
+                        public RateLimitResultWrapper rateLimit(ExpressionParams<R> params, P response, RateLimitOverride override) {
+                            return postRlc.rateLimit(params, response, override);
+                        }
+
+                        @Override
+                        public Mono<RateLimitResultWrapper> rateLimitReactive(ExpressionParams<R> params, P response, RateLimitOverride override) {
+                            return Mono.defer(() -> {
+                                var effective = rl.copy();
+                                effective.applyOverride(override);
+                                if (performPostSkipRateLimitCheck(effective, executionPredicate, skipPredicate, params, response)) {
+                                    return Mono.empty();
+                                }
+                                return ReactiveKeySupport.key(expressionService, rateLimitConfig.getReactiveKeyUrl(), effective, params)
+                                        .flatMap(key -> Mono.justOrEmpty(tryConsume(rateLimitConfig, params, effective,
+                                                false, bucketConfiguration, true, key)));
+                            });
+                        }
+                    });
+                }
 
             }
         });
@@ -155,16 +205,19 @@ public class RateLimitService {
     }
 
     private <R> RateLimitResultWrapper tryConsume(RateLimitConfig<R> rateLimitConfig, ExpressionParams<R> expressionParams, RateLimit rlToUse, boolean isEstimation, Supplier<BucketConfiguration> bucketConfigurationSupplier, boolean postCheck) {
+        var key = rateLimitConfig.getKeyFunction().apply(rlToUse, expressionParams);
+        return tryConsume(rateLimitConfig, expressionParams, rlToUse, isEstimation, bucketConfigurationSupplier, postCheck, key);
+    }
+
+    private <R> RateLimitResultWrapper tryConsume(RateLimitConfig<R> rateLimitConfig, ExpressionParams<R> expressionParams, RateLimit rlToUse, boolean isEstimation, Supplier<BucketConfiguration> bucketConfigurationSupplier, boolean postCheck, String key) {
         RateLimitResultWrapper rateLimitResultWrapper;
         var metricHandlers = rateLimitConfig.getMetricHandlers();
         var cacheName = rateLimitConfig.getCacheName();
         var metrics = rateLimitConfig.getMetrics();
-        var keyFunction = rateLimitConfig.getKeyFunction();
         var proxyWrapper = rateLimitConfig.getProxyWrapper();
         var configVersion = rateLimitConfig.getConfigVersion();
         var bucketConfiguration = bucketConfigurationSupplier.get();
 
-        var key = keyFunction.apply(rlToUse, expressionParams);
         var metricBucketListener = createMetricListener(cacheName, metrics, metricHandlers, expressionParams);
         // waiting is only possible on the consumption of the pre check without estimation (validated by @ValidMaxWaitTime)
         var maxWaitTime = isEstimation || postCheck ? null : rlToUse.getMaxWaitTime();

@@ -625,6 +625,10 @@ The filter method determines the SpEL root object for cache key expressions:
 * `servlet`: `jakarta.servlet.http.HttpServletRequest` (e.g. `getRemoteAddr()` or `getRequestURI()`)
 * `webflux`: `org.springframework.http.server.reactive.ServerHttpRequest` (e.g. `getRemoteAddress()`)
 
+For WebFlux, a cache-key expression may also return a `Mono<String>`, for example
+`@securityService.username()`. Use reactive operators such as `defaultIfEmpty` inside the
+publisher for fallbacks; an empty publisher otherwise uses the same key as a null result.
+
 The configured URL which is used for filtering is added to the cache-key to provide a unique cache-key for multiple URL.
 You can read more about it https://github.com/MarcGiffing/bucket4j-spring-boot-starter/issues/19[here].
 
