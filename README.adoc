@@ -930,63 +930,65 @@ You can read more about the refill speed configuration here <<refill_speed>>
 === Overview Cache Autoconfiguration
 
 The following table lists the available cache modules and their `cache-provider` values.
-Reactive support indicates that the module provides an asynchronous cache resolver.
+The web types indicate compatibility with the starter's filters: Servlet requires a synchronous cache resolver,
+and WebFlux requires an asynchronous cache resolver. Synchronous and asynchronous method-level AOP require the
+corresponding resolver as well, regardless of the application's web stack.
 
 [cols="1,1,1"]
 |===
-|*Reactive*
+|*Filter web type*
 |*Name*
 |*cache-provider*
 
-|Yes
+|Servlet, WebFlux
 |{url-config-cache}/cache-caffeine[Caffeine]
 |caffeine
 
-|No
+|Servlet
 |{url-config-cache}/cache-jcache[JSR 107 -JCache]
 |jcache
 
-|No
+|Servlet
 |{url-config-cache}/cache-jcache-infinispan[Infinispan JCache]
 |jcache-infinispan
 
-|Yes
+|WebFlux
 |{url-config-cache}/cache-ignite[Ignite]
 |ignite
 
-|No
+|Servlet
 |{url-config-cache}/cache-postgresql[PostgreSQL]
 |postgresql
 
-|No
+|Servlet
 |{url-config-cache}/cache-mysql[MySQL]
 |mysql
 
-|No
+|Servlet
 |{url-config-cache}/cache-mariadb[MariaDB]
 |mariadb
 
-|No
+|Servlet
 |{url-config-cache}/cache-hazelcast[Hazelcast]
 |hazelcast-spring
 
-|Yes
+|WebFlux
 |{url-config-cache}/cache-hazelcast[Hazelcast]
 |hazelcast-reactive
 
-|Yes
+|WebFlux
 |{url-config-cache}/cache-infinispan[Infinispan]
 |infinispan
 
-|No
+|Servlet
 |{url-config-cache}/cache-redis-jedis[Redis-Jedis]
 |redis-jedis
 
-|Yes
+|WebFlux
 |{url-config-cache}/cache-redis-lettuce[Redis-Lettuce]
 |redis-lettuce
 
-|Yes
+|WebFlux
 |{url-config-cache}/cache-redis-redisson[Redis-Redisson]
 |redis-redisson
 
@@ -1230,7 +1232,7 @@ Supports both synchronous and asynchronous processing models with distributed ca
 
 ==== Redis (Jedis) - Synchronous Only
 
-Use for synchronous applications requiring Redis-based caching.
+Use for Servlet filters or synchronous method-level AOP requiring Redis-based caching, not WebFlux filters.
 
 Requires a `redis.clients.jedis.RedisClient` bean; `JedisPool` beans are no longer supported.
 
@@ -1245,7 +1247,7 @@ Requires a `redis.clients.jedis.RedisClient` bean; `JedisPool` beans are no long
 
 ==== Redis (Lettuce) - Asynchronous
 
-Supports reactive applications requiring Redis-based caching. Recommended for reactive applications.
+Use for WebFlux filters or asynchronous method-level AOP, not Servlet filters or synchronous AOP.
 
 [source,xml]
 ----
@@ -1258,7 +1260,7 @@ Supports reactive applications requiring Redis-based caching. Recommended for re
 
 ==== Redis (Redisson) - Asynchronous
 
-Supports reactive applications with advanced Redis features.
+Use for WebFlux filters or asynchronous method-level AOP, not Servlet filters or synchronous AOP.
 
 [source,xml]
 ----
