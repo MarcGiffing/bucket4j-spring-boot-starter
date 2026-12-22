@@ -929,6 +929,15 @@ You can read more about the refill speed configuration here <<refill_speed>>
 [[overview_cache_autoconfiguration]]
 === Overview Cache Autoconfiguration
 
+*Why not use Spring Cache abstractions?*
+Bucket4j needs atomic updates to bucket state to enforce rate limits correctly under concurrent requests.
+Spring's `org.springframework.cache.Cache` abstraction does not provide atomic read-modify-write operations,
+so the starter uses Bucket4j's provider-specific integrations instead.
+
+You can still use Spring Cache for application caching alongside this starter. For a JCache-backed application,
+use `cache-jcache` with `bucket4j.cache-provider=jcache` and a native `javax.cache.CacheManager` bean
+(for example, one configured by Spring Boot). Setting `spring.cache.*` alone does not select a Bucket4j cache provider.
+
 The following table lists the available cache modules and their `cache-provider` values.
 Reactive support indicates that the module provides an asynchronous cache resolver.
 
