@@ -60,6 +60,7 @@ class ProblemDetailResponseTest {
         assertThat(exchange.getResponse().getHeaders().getFirst("Localized")).isEqualTo("yes");
         assertThat(exchange.getResponse().getHeaders().getFirst("Retry-After")).isNotNull();
         var body = new ObjectMapper().readTree(exchange.getResponse().getBodyAsString().block());
+        assertThat(body.get("type").asString()).isEqualTo("about:blank");
         assertThat(body.get("status").asInt()).isEqualTo(403);
         assertThat(body.get("detail").asString()).isEqualTo("Bitte warten");
         assertThat(body.get("reason").asString()).isEqualTo("quota");

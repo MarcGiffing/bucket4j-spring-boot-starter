@@ -172,6 +172,7 @@ class DefaultServletRateLimitFilterTest {
                 .andExpect(header().exists("Retry-After"))
                 .andReturn();
         var body = new ObjectMapper().readTree(result.getResponse().getContentAsByteArray());
+        assertThat(body.get("type").asString()).isEqualTo("about:blank");
         assertThat(body.get("status").asInt()).isEqualTo(503);
         assertThat(body.get("title").asString()).isEqualTo("Service Unavailable");
         assertThat(body.get("detail").asString()).isEqualTo("Bitte warten");

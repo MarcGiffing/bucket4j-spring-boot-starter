@@ -28,8 +28,10 @@ public final class RateLimitResponseBody {
                     }
                 });
             }
-            fields.put("type", problem.getType());
-            fields.put("title", problem.getTitle());
+            fields.put("type", problem.getType() != null ? problem.getType() : "about:blank");
+            if (problem.getTitle() != null) {
+                fields.put("title", problem.getTitle());
+            }
             fields.put("status", problem.getStatus());
             if (problem.getDetail() != null) {
                 fields.put("detail", problem.getDetail());
