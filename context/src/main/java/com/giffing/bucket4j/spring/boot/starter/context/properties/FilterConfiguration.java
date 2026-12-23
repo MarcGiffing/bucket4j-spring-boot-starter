@@ -68,6 +68,8 @@ public class FilterConfiguration<R, P> {
      */
     private String httpResponseBody;
 
+    private boolean problemDetail;
+
     /**
      * The HTTP status code which should be returned when limiting the rate.
      */

@@ -97,6 +97,11 @@ public class Bucket4JConfiguration implements Serializable {
     private String httpResponseBody;
 
     /**
+     * Overrides the default problem detail response setting for this filter.
+     */
+    private Boolean problemDetail;
+
+    /**
      * Hides the HTTP response headers
      * x-rate-limit-remaining
      * x-rate-limit-retry-after-seconds

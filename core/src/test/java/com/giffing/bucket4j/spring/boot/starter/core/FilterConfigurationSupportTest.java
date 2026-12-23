@@ -46,6 +46,25 @@ class FilterConfigurationSupportTest {
     }
 
     @Test
+    void should_inherit_and_override_problem_detail_setting() {
+        var service = mock(RateLimitService.class);
+        var support = new FilterConfigurationSupport<Object, Object>(service, null, List.of(), Map.of());
+        when(service.<Object, Object>configureRateLimit(any())).thenReturn(
+                RateLimitService.RateLimitConfigresult.<Object, Object>builder()
+                        .rateLimitChecks(List.of()).postRateLimitChecks(List.of()).build());
+        var properties = new Bucket4JBootProperties();
+        properties.setDefaultProblemDetail(true);
+        var filter = new Bucket4JConfiguration();
+        support.setDefaults(properties, filter);
+        assertThat(support.buildFilterConfig(filter, mock(ProxyManagerWrapper.class)).isProblemDetail()).isTrue();
+
+        var override = new Bucket4JConfiguration();
+        override.setProblemDetail(false);
+        support.setDefaults(properties, override);
+        assertThat(support.buildFilterConfig(override, mock(ProxyManagerWrapper.class)).isProblemDetail()).isFalse();
+    }
+
+    @Test
     void should_build_filter_configuration_with_generated_checks() {
         var service = mock(RateLimitService.class);
         var support = new FilterConfigurationSupport<Object, Object>(service, null, List.of(), Map.of());

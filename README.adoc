@@ -331,6 +331,8 @@ bucket4j.enabled=true
 bucket4j.default-http-content-type=application/json
 bucket4j.default-http-status-code=TOO_MANY_REQUESTS
 bucket4j.default-http-response-body={ "message": "Too many requests!" }
+# Opt in to RFC 9457 responses instead of the configured body
+bucket4j.default-problem-detail=false
 
 # Optional default metric tags for all filters
 bucket4j.default-metric-tags[0].key=IP
@@ -397,6 +399,8 @@ bucket4j.filters[0].filter-method=servlet
 bucket4j.filters[0].http-content-type=application/json
 bucket4j.filters[0].http-status-code=TOO_MANY_REQUESTS
 bucket4j.filters[0].http-response-body={ "message": "Too many requests" }
+# Optional override of bucket4j.default-problem-detail
+# bucket4j.filters[0].problem-detail=true
 # Custom headers are included when a request is rejected
 bucket4j.filters[0].http-response-headers.MY_CUSTOM_HEADER=MY_CUSTOM_HEADER_VALUE
 # Hide rate-limit and custom headers on rejection
@@ -451,6 +455,13 @@ bucket4j.filters[0].metrics.tags[1].expression=getRequestURI()
 bucket4j.filters[0].metrics.tags[2].key=USERNAME
 bucket4j.filters[0].metrics.tags[2].expression=@securityService.username() != null ? @securityService.username() : 'anonym'
 ----
+
+Register a `RateLimitResponseCustomizer` bean to change a rejected response's status, headers or body.
+It receives the servlet or WebFlux request, the rate-limit result and a mutable `RateLimitResponse`;
+its body is a Spring `ProblemDetail` when enabled, otherwise the configured string. A replacement body
+can be a string, `ProblemDetail`, JSON-serializable object, or `null`. Problem detail status follows
+the response status. Customizers are invoked in Spring order and must not block WebFlux threads.
+Custom filter factories are responsible for applying customizers themselves.
 
 [[refill_speed]]
 ==== Refill Speed

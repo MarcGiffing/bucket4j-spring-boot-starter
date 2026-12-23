@@ -4,6 +4,9 @@ import com.giffing.bucket4j.spring.boot.starter.context.ExpressionParams;
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimitConditionMatchingStrategy;
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimitResult;
 import com.giffing.bucket4j.spring.boot.starter.context.RateLimitResultWrapper;
+import com.giffing.bucket4j.spring.boot.starter.context.RateLimitResponse;
+import com.giffing.bucket4j.spring.boot.starter.context.RateLimitResponseBody;
+import com.giffing.bucket4j.spring.boot.starter.context.RateLimitResponseCustomizer;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.FilterConfiguration;
 import com.giffing.bucket4j.spring.boot.starter.core.header.RateLimitHeaders;
 import lombok.Data;
@@ -15,7 +18,9 @@ import org.springframework.util.LinkedCaseInsensitiveMap;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import tools.jackson.databind.ObjectMapper;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -26,9 +31,18 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 public class AbstractReactiveFilter {
 
     private FilterConfiguration<ServerHttpRequest, ServerHttpResponse> filterConfig;
+    private final List<RateLimitResponseCustomizer> responseCustomizers;
+    private final ObjectMapper objectMapper;
 
     public AbstractReactiveFilter(FilterConfiguration<ServerHttpRequest, ServerHttpResponse> filterConfig) {
+        this(filterConfig, List.of(), new ObjectMapper());
+    }
+
+    public AbstractReactiveFilter(FilterConfiguration<ServerHttpRequest, ServerHttpResponse> filterConfig,
+                                  List<RateLimitResponseCustomizer> responseCustomizers, ObjectMapper objectMapper) {
         this.filterConfig = filterConfig;
+        this.responseCustomizers = responseCustomizers;
+        this.objectMapper = objectMapper;
     }
 
     protected boolean urlMatches(ServerHttpRequest request) {
@@ -93,7 +107,22 @@ public class AbstractReactiveFilter {
                     response.getHeaders().set(name, value);
                 }
             });
-            if (filterConfig.getHttpResponseBody() != null) {
+            if (filterConfig.isProblemDetail() || !responseCustomizers.isEmpty()) {
+                var customized = RateLimitResponse.from(filterConfig);
+                customized.getHeaders().putAll(response.getHeaders());
+                if (filterConfig.isProblemDetail()) {
+                    customized.getHeaders().setContentType(org.springframework.http.MediaType.APPLICATION_PROBLEM_JSON);
+                }
+                responseCustomizers.forEach(customizer -> customizer.customize(exchange.getRequest(), rateLimitResult, customized));
+                response.setStatusCode(customized.getStatus());
+                response.getHeaders().clear();
+                response.getHeaders().putAll(customized.getHeaders());
+                if (customized.getBody() == null) {
+                    return response.setComplete();
+                }
+                DataBuffer buffer = response.bufferFactory().wrap(RateLimitResponseBody.serialize(customized, objectMapper));
+                return response.writeWith(Mono.just(buffer));
+            } else if (filterConfig.getHttpResponseBody() != null) {
                 response.setStatusCode(filterConfig.getHttpStatusCode());
                 response.getHeaders().set("Content-Type", filterConfig.getHttpContentType());
                 DataBuffer buffer = exchange.getResponse().bufferFactory().wrap(filterConfig.getHttpResponseBody().getBytes(UTF_8));

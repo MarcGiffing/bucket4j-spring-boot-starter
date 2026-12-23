@@ -2,6 +2,7 @@ package com.giffing.bucket4j.spring.boot.starter.servlet;
 
 import com.giffing.bucket4j.spring.boot.starter.context.*;
 import com.giffing.bucket4j.spring.boot.starter.context.properties.FilterConfiguration;
+import com.giffing.bucket4j.spring.boot.starter.servlet.config.Bucket4JAutoConfigurationServletFilterBeans;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.BeforeEach;
@@ -11,6 +12,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
 import java.util.Arrays;
@@ -19,6 +24,7 @@ import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -134,6 +140,58 @@ class DefaultServletRateLimitFilterTest {
                 .andExpect(header().string("X-Rate-Limit-Retry-After-Seconds", "1"))
                 .andExpect(header().string("Retry-After", "2"))
                 .andExpect(header().doesNotExist("RateLimit"));
+    }
+
+    @Test
+    void should_return_problem_detail_and_apply_customizer() throws Exception {
+        configuration.setProblemDetail(true);
+        configuration.setHttpResponseBody("legacy");
+        var rejected = RateLimitResult.builder().consumed(false)
+                .nanosToWaitForRefill(Duration.ofSeconds(1).toNanos()).build();
+        when(rateLimitCheck1.rateLimit(any(), any())).thenReturn(new RateLimitResultWrapper(rejected));
+        RateLimitResponseCustomizer customizer = (request, result, response) -> {
+            assertThat(((HttpServletRequest) request).getRequestURI()).isEqualTo("/test");
+            assertThat(result).isSameAs(rejected);
+            response.setStatus(HttpStatus.SERVICE_UNAVAILABLE);
+            response.getHeaders().set("Localized", "yes");
+            ((ProblemDetail) response.getBody()).setDetail("Bitte warten");
+            ((ProblemDetail) response.getBody()).setProperty("reason", "quota");
+        };
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.registerBean(RateLimitResponseCustomizer.class, () -> customizer);
+            context.register(Bucket4JAutoConfigurationServletFilterBeans.class);
+            context.refresh();
+            filter = (DefaultServletRateLimitFilter) context.getBean(ServletRateLimiterFilterFactory.class).create(configuration);
+        }
+
+        var result = standaloneSetup(new TestController()).addFilters(filter).build()
+                .perform(get("/test"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Content-Type", "application/problem+json"))
+                .andExpect(header().string("Localized", "yes"))
+                .andExpect(header().exists("Retry-After"))
+                .andReturn();
+        var body = new ObjectMapper().readTree(result.getResponse().getContentAsByteArray());
+        assertThat(body.get("status").asInt()).isEqualTo(503);
+        assertThat(body.get("title").asString()).isEqualTo("Service Unavailable");
+        assertThat(body.get("detail").asString()).isEqualTo("Bitte warten");
+        assertThat(body.get("reason").asString()).isEqualTo("quota");
+        assertThat(body.has("properties")).isFalse();
+    }
+
+    @Test
+    void should_customize_legacy_response_without_problem_detail() throws Exception {
+        configuration.setHttpResponseBody("original");
+        configuration.setHttpContentType("text/plain");
+        when(rateLimitCheck1.rateLimit(any(), any())).thenReturn(new RateLimitResultWrapper(RateLimitResult.rejectedResult()));
+        filter = new DefaultServletRateLimitFilter(configuration, List.of((request, result, response) -> {
+            response.setStatus(HttpStatus.FORBIDDEN);
+            response.setBody("changed");
+        }), new ObjectMapper());
+
+        var result = standaloneSetup(new TestController()).addFilters(filter).build()
+                .perform(get("/test")).andExpect(status().isForbidden()).andReturn();
+        assertThat(result.getResponse().getContentAsString()).isEqualTo("changed");
     }
 
     @Test

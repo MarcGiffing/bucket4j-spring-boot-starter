@@ -118,6 +118,9 @@ public class Bucket4JAutoConfigurationWebfluxFilter implements CacheUpdateListen
         Bucket4JConfiguration newConfig = event.getNewValue();
         if (newConfig.getFilterMethod().equals(FilterMethod.WEBFLUX)) {
             try {
+                if (newConfig.getProblemDetail() == null) {
+                    newConfig.setProblemDetail(properties.isDefaultProblemDetail());
+                }
                 var filter = context.getBean(event.getKey(), WebfluxRateLimitFilter.class);
                 var newFilterConfig = filterConfigurationSupport.buildFilterConfig(newConfig, cacheResolver.resolve(newConfig.getCacheName(), ProxyManagerProperties.merge(properties.getProxy(), newConfig.getProxy())), properties.getOnCacheError(), properties.getHeaderStyle());
                 filter.setFilterConfig(newFilterConfig);
