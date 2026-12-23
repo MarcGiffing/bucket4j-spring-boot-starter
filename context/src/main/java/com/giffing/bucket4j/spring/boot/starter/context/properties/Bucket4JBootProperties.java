@@ -117,6 +117,11 @@ public class Bucket4JBootProperties {
      */
     private String defaultHttpResponseBody = "{ \"message\": \"Too many requests!\" }";
 
+    /**
+     * Return an RFC 9457 problem detail instead of the configured response body.
+     */
+    private boolean defaultProblemDetail;
+
 
     public static String getPropertyPrefix() {
         return PROPERTY_PREFIX;

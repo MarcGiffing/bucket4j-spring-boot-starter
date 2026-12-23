@@ -94,6 +94,7 @@ public class FilterConfigurationSupport<R, P> {
         filterConfig.setDryRun(config.isDryRun());
         filterConfig.setHttpContentType(config.getHttpContentType());
         filterConfig.setHttpResponseBody(config.getHttpResponseBody());
+        filterConfig.setProblemDetail(Boolean.TRUE.equals(config.getProblemDetail()));
         filterConfig.setHttpStatusCode(config.getHttpStatusCode());
         filterConfig.setHideHttpResponseHeaders(config.getHideHttpResponseHeaders());
         filterConfig.setHttpResponseHeaders(config.getHttpResponseHeaders());
@@ -128,6 +129,9 @@ public class FilterConfigurationSupport<R, P> {
      */
     public void setDefaults(Bucket4JBootProperties properties, Bucket4JConfiguration filter) {
         rateLimitService.addDefaultMetricTags(properties, filter);
+        if (filter.getProblemDetail() == null) {
+            filter.setProblemDetail(properties.isDefaultProblemDetail());
+        }
         if (!StringUtils.hasLength(filter.getHttpResponseBody())) {
             filter.setHttpResponseBody(properties.getDefaultHttpResponseBody());
         }

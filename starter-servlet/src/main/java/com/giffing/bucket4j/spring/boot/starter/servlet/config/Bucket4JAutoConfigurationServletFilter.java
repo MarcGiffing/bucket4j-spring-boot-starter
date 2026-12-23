@@ -121,6 +121,9 @@ public class Bucket4JAutoConfigurationServletFilter
         Bucket4JConfiguration newConfig = event.getNewValue();
         if (newConfig.getFilterMethod().equals(FilterMethod.SERVLET)) {
             try {
+                if (newConfig.getProblemDetail() == null) {
+                    newConfig.setProblemDetail(properties.isDefaultProblemDetail());
+                }
                 var filter = context.getBean(event.getKey(), ServletRateLimitFilter.class);
                 var newFilterConfig = filterConfigurationSupport.buildFilterConfig(newConfig, cacheResolver.resolve(newConfig.getCacheName(), ProxyManagerProperties.merge(properties.getProxy(), newConfig.getProxy())), properties.getOnCacheError(), properties.getHeaderStyle());
                 filter.setFilterConfig(newFilterConfig);
